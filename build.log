@@ -53,12 +53,15 @@ D:\a\VoxlapStuff\VoxlapStuff\voxlap5.h(71): warning C4091: 'static ': ignored on
   % Total    % Received % Xferd  Average Speed  Time    Time    Time   Current
                                  Dload  Upload  Total   Spent   Left   Speed
   0      0   0      0   0      0      0      0                              0  0      0   0      0   0      0      0      0                              0  0      0   0      0   0      0      0      0                              0
-  0      0   0      0   0      0      0      0                              0100  3.13M 100  3.13M   0      0  7.93M      0                              0100  3.13M 100  3.13M   0      0  7.92M      0                              0100  3.13M 100  3.13M   0      0  7.92M      0                              0
+  0      0   0      0   0      0      0      0                              0100  3.13M 100  3.13M   0      0  7.83M      0                              0100  3.13M 100  3.13M   0      0  7.83M      0                              0100  3.13M 100  3.13M   0      0  7.82M      0                              0
 D:\a\VoxlapStuff\VoxlapStuff\uasm\res2inc.exe
 D:\a\VoxlapStuff\VoxlapStuff\uasm\uasm32.exe
 UASM v2.63, Dec 19 2026, Masm-compatible assembler.
 Portions Copyright (c) 1992-2002 Sybase, Inc. All Rights Reserved.
 Source code is available under the Sybase Open Watcom Public License.
 
-v5.asm(826) : Error A2049: Invalid instruction operands
-v5.asm: 1128 lines, 1 passes, 3 ms, 0 warnings, 1 errors
+v5.asm: 1128 lines, 2 passes, 5 ms, 0 warnings, 0 errors
+Microsoft (R) Incremental Linker Version 14.52.37032.0
+Copyright (C) Microsoft Corporation.  All rights reserved.
+
+LINK : fatal error LNK1181: cannot open input file 'dinput.lib'

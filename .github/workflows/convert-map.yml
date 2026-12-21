@@ -4,6 +4,7 @@ on:
     paths:
       - "Maps/*.vxl"
       - ".github/workflows/convert-map.yml"
+      - "tools/vxl_tile.py"
   workflow_dispatch:
     inputs:
       source:
@@ -17,8 +18,22 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Convert (tile) map to 2048x2048
-        run: python3 tools/vxl_tile.py "${{ github.event.inputs.source || 'Maps/Ghost_Town.vxl' }}" "converted_2048.vxl" 2048
+        env:
+          SRC: ${{ github.event.inputs.source || 'Maps/Ghost_Town.vxl' }}
+        run: |
+          rc=0
+          python3 tools/vxl_tile.py "$SRC" converted_2048.vxl 2048 > convert.log 2>&1 || rc=$?
+          cat convert.log
+          if [ "$rc" != "0" ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add convert.log
+            git commit -m "Conversion log from failed CI run [skip ci]"
+            git push
+          fi
+          exit $rc
       - uses: actions/upload-artifact@v4
+        if: success()
         with:
           name: map-2048
           path: converted_2048.vxl

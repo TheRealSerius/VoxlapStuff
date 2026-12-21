@@ -3059,7 +3059,11 @@ void doframe ()
 		if (keystatus[0x1f]) { ivel.x -= ifor.x; ivel.y -= ifor.y; ivel.z -= ifor.z; } //S (reculer)
 		if (keystatus[0x1e]) { ivel.x -= istr.x; ivel.y -= istr.y; ivel.z -= istr.z; } //Q (gauche)
 		if (keystatus[0x20]) { ivel.x += istr.x; ivel.y += istr.y; ivel.z += istr.z; } //D (droite)
-		if (keystatus[0x39]) { ivel.x += ihei.x; ivel.y += ihei.y; ivel.z += ihei.z; } //Space (monter)
+		if (keystatus[0x39])
+		{
+			if (bstatus&4) keystatus[0x4b] = max(keystatus[0x4b],keystatus[0x39]); //MODERN: Space + middle button = cursor up
+			else { ivel.x += ihei.x; ivel.y += ihei.y; ivel.z += ihei.z; } //Space (monter)
+		}
 		if (keystatus[0x1d]) { ivel.x -= ihei.x; ivel.y -= ihei.y; ivel.z -= ihei.z; } //LCtrl (descendre)
 		//Consume keys so the original handlers can't fire:
 		keystatus[0x11] = keystatus[0x1f] = keystatus[0x1e] = keystatus[0x20] = 0;

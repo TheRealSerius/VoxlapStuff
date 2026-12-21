@@ -15,23 +15,18 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      - name: Setup MSVC x86 environment
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x86
+
       - name: Compile Voxed (32-bit, MASM)
         shell: cmd
         run: |
           set LOG=%GITHUB_WORKSPACE%\build.log
           echo === environment ===> "%LOG%"
-          dir "C:\Program Files\Microsoft Visual Studio" >> "%LOG%" 2>&1
-          set VSPATH=
-          if exist "C:\Program Files\Microsoft Visual Studio\2022\Enterprise\Common7\Tools\VsDevCmd.bat" set VSPATH=C:\Program Files\Microsoft Visual Studio\2022\Enterprise
-          if exist "C:\Program Files\Microsoft Visual Studio\18\Enterprise\Common7\Tools\VsDevCmd.bat" set VSPATH=C:\Program Files\Microsoft Visual Studio\18\Enterprise
-          if exist "C:\Program Files\Microsoft Visual Studio\17\Enterprise\Common7\Tools\VsDevCmd.bat" set VSPATH=C:\Program Files\Microsoft Visual Studio\17\Enterprise
-          if "%VSPATH%"=="" (
-            for /f "usebackq tokens=*" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -property installationPath`) do set VSPATH=%%i
-          )
-          echo Using VS at: %VSPATH%>> "%LOG%"
-          call "%VSPATH%\Common7\Tools\VsDevCmd.bat" -arch=x86 -host_arch=x64 >> "%LOG%" 2>&1
-          echo errorlevel after VsDevCmd: %errorlevel%>> "%LOG%"
           where cl >> "%LOG%" 2>&1
+          where ml >> "%LOG%" 2>&1
           cl /c /J /TP /permissive /Ox /Ob2 /EHsc /MD voxlap5.c >> "%LOG%" 2>&1
           if errorlevel 1 exit /b 1
           cl /c /J /TP /permissive /Ox /Ob2 /EHsc /MD kplib.c >> "%LOG%" 2>&1

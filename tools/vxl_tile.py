@@ -24,10 +24,15 @@ def walk_ken(data, sx, sy, strict):
             # (z1 == z0-1: air above z0, unexposed solid below)
             if z1 < z0 - 1 or z1 > 255: return None, i, pos
             if z0 <= prevz1: return None, i, pos
+            # link>0: total dwords = link (header + link-1 colors).
+            # link-1 colors = (z1-z0+1) core exposed + extras for unexposed
+            # voxels below the slab (compilestack/expandstack). So the real
+            # constraint is link >= z1-z0+2 (core colors fit), upper bound
+            # 257-z0. The old link <= z1-z0+2 rule was wrong.
             if link == 0:
                 pos += (z1 - z0 + 2) * 4
                 break
-            if link < 2 or link > z1 - z0 + 2: return None, i, pos
+            if link < 2 or link < z1 - z0 + 2 or link > 257 - z0: return None, i, pos
             pos += link * 4
             prevz1 = z1
         if pos > len(data): return None, i, start

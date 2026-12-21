@@ -40,8 +40,7 @@ jobs:
           mkdir uasm
           tar -xf uasm.zip -C uasm >> "%LOG%" 2>&1
           dir /s /b uasm\*.exe >> "%LOG%" 2>&1
-          for /r "%GITHUB_WORKSPACE%\uasm" %%i in (uasm.exe) do set "UASM=%%i"
-          "%UASM%" -coff v5.asm >> "%LOG%" 2>&1
+          "%GITHUB_WORKSPACE%\uasm\uasm32.exe" -coff v5.asm >> "%LOG%" 2>&1
           if errorlevel 1 exit /b 1
           link /SAFESEH:NO /OUT:voxed.exe voxed.obj voxlap5.obj v5.obj kplib.obj winmain.obj ddraw.lib dinput.lib dxguid.lib user32.lib gdi32.lib comdlg32.lib >> "%LOG%" 2>&1
           if errorlevel 1 exit /b 1

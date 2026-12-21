@@ -3044,7 +3044,7 @@ void doframe ()
 	{
 		//------- MODERN BINDINGS (keyboard) -------
 		{
-			static const long modblockkeys[] = { 0x2c,0x2e,0x14,0x30,0x04,0x05,0x06,0x07 };
+			static const long modblockkeys[] = { 0x2c,0x16,0x14,0x30,0x04,0x05,0x06,0x07 };
 			for(i=0;i<(long)(sizeof(modblockkeys)>>2);i++) keystatus[modblockkeys[i]] = 0;
 		}
 		//Edit cursor: arrows + RightShift(up) / RightCtrl(down) (mimics keypad):
@@ -3079,6 +3079,20 @@ void doframe ()
 			if (!colselectmode) { if (backedup >= 0) { voxrestore(); voxredraw(); } }
 			else { if ((backedup < 0) && (hind)) vx5.curcol = *hind; rgb2cub(vx5.curcol,&cmousx,&cmousy,&gbri); fcmousx = (float)cmousx; fcmousy = (float)cmousy; }
 		}
+		//A: decrease brush radius (= wheel down; AZERTY 'A' = scancode 0x10)
+		if (keystatus[0x10]) { keystatus[0x1a] = max(keystatus[0x1a],keystatus[0x10]); keystatus[0x10] = 0; }
+		//E: increase brush radius (= wheel up; edge triggered)
+		{ static long oe = 0; if (keystatus[0x12]) { if (!oe) keystatus[0x1b] = 1; oe = 1; } else oe = 0; keystatus[0x12] = 0; }
+		//F: insert .KV6/.KVX/.VOX file (flash functionality removed)
+		if (keystatus[0x21]) { keystatus[0x21] = 0; keystatus[0x16] = 1; }
+		//C: select .PNG texture file (old V function)
+		if (keystatus[0x2e]) { keystatus[0x2e] = 0; keystatus[0x2f] = 1; }
+		//V: paint selected .PNG onto map, projected like current view (old P)
+		if (keystatus[0x2f]) { keystatus[0x2f] = 0; keystatus[0x19] = 1; }
+		//K: insert/delete ellipsoid (old E; Shift+K = delete)
+		if (keystatus[0x25]) { keystatus[0x25] = 0; keystatus[0x12] = 1; }
+		//M: insert/delete 3D convex hull (old H; Shift+M = delete)
+		if (keystatus[0x32]) { keystatus[0x32] = 0; keystatus[0x23] = 1; }
 		//------------------------------------------
 		if (keystatus[0x52]) { ivel.x += ihei.x; ivel.y += ihei.y; ivel.z += ihei.z; } //KP0
 	}
@@ -3180,7 +3194,7 @@ void doframe ()
 
 	if (backedup >= 0)
 	{
-		i = 0; if (gridmode) j = gridmode; else j = (keystatus[0x2a]*3+1)*(keystatus[0x36]*3+1);
+		i = 0; if (gridmode) j = gridmode; else j = (keystatus[0x2a]*3+1);
 
 		if ((backtag == SETSPR) && ((unsigned long)(curspri-1) < (numsprites-1)))
 		{
@@ -3321,7 +3335,7 @@ void doframe ()
 	}
 	else if ((unsigned long)lastcurs < numcurs)
 	{
-		if (gridmode) j = gridmode; else j = (keystatus[0x2a]*3+1)*(keystatus[0x36]*3+1);
+		if (gridmode) j = gridmode; else j = (keystatus[0x2a]*3+1);
 
 		if (keystatus[0x49]) //KP9
 		{
@@ -3346,7 +3360,7 @@ void doframe ()
 	{
 		f = (float)fsynctics * 64.0;
 		if (keystatus[0x2a]) f *= 0.25;
-		if (keystatus[0x36]) f *= 4.0;
+		if (bstatus&16) f *= 4.0; //MODERN: hold mouse button 5 (X2) = fast movement
 		dp.x = ivel.x*f;
 		dp.y = ivel.y*f;
 		dp.z = ivel.z*f;
@@ -4432,8 +4446,7 @@ void doframe ()
 		//Mouse button 4 (X1): toggle edit/paint mode
 		if (((bstatus&8) > (obstatus&8)) && (!colselectmode))
 			{ paintmode ^= 1; sprintf(message,"%s mode",paintmode?"PAINT":"EDIT"); messagetimeout = totclk+4000; }
-		//Mouse button 5 (X2): insert .KV6/.KVX/.VOX file (same as 'U')
-		if (((bstatus&16) > (obstatus&16)) && (!colselectmode)) keystatus[0x16] = 1;
+		//Mouse button 5 (X2): hold = fast camera movement (handled in speed code)
 		//Mouse wheel: brush (sphere) size
 		if (fmousewheel != 0)
 		{

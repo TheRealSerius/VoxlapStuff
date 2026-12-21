@@ -1,5 +1,7 @@
 .686
 .XMM
+.MMX
+.K3D
 
 USEZBUFFER EQU 1       ;To disable, put ; in front of line
 LVSID EQU 11           ;log2(VSID) - used for mip-mapping index adjustment

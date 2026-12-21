@@ -1,4 +1,4 @@
-#if 0
+ï»¿#if 0
 game.exe: game.obj voxlap5.obj v5.obj kplib.obj winmain.obj game.c; link game voxlap5 v5 kplib winmain ddraw.lib dinput.lib ole32.lib dxguid.lib user32.lib gdi32.lib /opt:nowin98
 game.obj: game.c voxlap5.h sysmain.h; cl /c /J /TP game.c      /Ox /Ob2 /G6Fy /Gs /MD /QIfist
 voxlap5.obj: voxlap5.c voxlap5.h;     cl /c /J /TP voxlap5.c   /Ox /Ob2 /G6Fy /Gs /MD
@@ -235,7 +235,7 @@ long isboxempty (long x0, long y0, long z0, long x1, long y1, long z1)
 	return(0);
 }
 
-	//Returns 0 if any voxel inside (vx-x)ý+(vy-y)ý+(vz-z)ý < rý is solid
+	//Returns 0 if any voxel inside (vx-x)Â²+(vy-y)Â²+(vz-z)Â² < rÂ² is solid
 	//   NOTE: code uses really cool & optimized algorithm!
 long issphereempty (long x, long y, long z, long r)
 {
@@ -279,7 +279,7 @@ long issphereempty (long x, long y, long z, long r)
 	return(1);
 }
 
-	//Returns 0 if any voxel inside (vx-x)ý+(vy-y)ý+(vz-z)ý < rý is empty
+	//Returns 0 if any voxel inside (vx-x)Â²+(vy-y)Â²+(vz-z)Â² < rÂ² is empty
 	//   NOTE: code uses really cool & optimized algorithm!
 long isspheresolid (long x, long y, long z, long r)
 {

@@ -1,4 +1,4 @@
-#if 0 //To compile, type: "nmake kwalk.c"
+ï»¿#if 0 //To compile, type: "nmake kwalk.c"
 kwalk.exe: kwalk.obj voxlap5.obj v5.obj kplib.obj winmain.obj; link kwalk voxlap5 v5 kplib winmain ddraw.lib dinput.lib ole32.lib dxguid.lib user32.lib gdi32.lib comdlg32.lib /opt:nowin98
 	del winmain.obj
 kwalk.obj:   kwalk.c voxlap5.h sysmain.h; cl /c /J /TP kwalk.c     /Ox /Ob2 /G6Fy /Gs /MD
@@ -229,7 +229,7 @@ static char *savefileselect (char *mess, char *spec, char *defext)
 
 //-----------------------  WIN file select code ends -------------------------
 
-	//Note: ³p1-p0³ must equal ³p2-p0³
+	//Note: â”‚p1-p0â”‚ must equal â”‚p2-p0â”‚
 void drawarc3d (point3d *p0, point3d *p1, point3d *p2, long col)
 {
 	point3d tp, tp2;

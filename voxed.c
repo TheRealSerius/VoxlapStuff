@@ -2481,6 +2481,7 @@ static void MODERNplace () //MODERN: place a block on the aimed surface
 	long nx, ny, nz;
 	if (!hind) return;
 	voxdontrestore();
+	voxundosnap(hit.x-1,hit.y-1,hit.x+2,hit.y+2); //MODERN: undoable
 	if ((hdir < 0) || (hdir > 5)) { setcube(hit.x,hit.y,hit.z,vx5.curcol); return; }
 	nx = hit.x+modfdx[hdir]; ny = hit.y+modfdy[hdir]; nz = hit.z+modfdz[hdir];
 	if (((unsigned long)nx < VSID) && ((unsigned long)ny < VSID) && ((unsigned long)nz < MAXZDIM))
@@ -2491,6 +2492,8 @@ static void MODERNcolorblob () //MODERN: paint a color sphere (brush size), geom
 {
 	long xx, yy, zz, m, j, rr;
 	rr = (long)vx5.currad;
+	voxdontrestore();
+	voxundosnap(hit.x-rr,hit.y-rr,hit.x+rr+1,hit.y+rr+1); //MODERN: undoable
 	for(xx=hit.x-rr+1;xx<hit.x+rr;xx++)
 	{
 		if ((unsigned long)xx >= VSID) continue;
@@ -3421,10 +3424,18 @@ void doframe ()
 	if (keystatus[0x13]) { keystatus[0x13] = 0; angincmode ^= 1; if (!angincmode) vx5.anginc = 1; }  //R
 	//MODERN: Q is now strafe-left; old anglemode toggle on this key removed
 
-	if (keystatus[0xe])    //Backspace (delete most recent cursor)
+	if (keystatus[0xe])    //Backspace: MODERN multi-level undo (Shift+Backspace: remove most recent cursor)
 	{
 		keystatus[0xe] = 0;
-		if (colselectmode) colselectmode = 0; else numcurs = max(numcurs-1,0);
+		if (colselectmode) colselectmode = 0;
+		else if (keystatus[0x2a]|keystatus[0x36]) numcurs = max(numcurs-1,0);
+		else
+		{
+			if (backedup >= 0) voxdontrestore(); //commit live preview into the undo ring
+			if (voxundopop()) sprintf(message,"Undo");
+			else sprintf(message,"Nothing to undo");
+			messagetimeout = totclk+4000;
+		}
 	}
 	if (keystatus[0x2b])   //\ (undo/redo most recent editing changes)
 	{
@@ -3435,7 +3446,7 @@ void doframe ()
 
 	if (keystatus[0x2d])  //X (paint color permanently)
 	{
-		voxdontrestore();
+		if (hind) { voxdontrestore(); voxundosnap(hit.x-1,hit.y-1,hit.x+2,hit.y+2); }
 		if (hind) *hind = vx5.curcol;
 	}
 	if ((keystatus[0x0f]) && (hind)) //Tab (lift color)
@@ -4524,7 +4535,7 @@ void doframe ()
 			else lblob = 0;
 			if ((!(keystatus[0x2a])) && (MODERNrepeat(1,(bstatus&1) != 0)))
 			{
-				if (paintmode) { voxdontrestore(); if (hind) *hind = vx5.curcol; } //paint color
+				if (paintmode) { if (hind) { voxdontrestore(); voxundosnap(hit.x-1,hit.y-1,hit.x+2,hit.y+2); *hind = vx5.curcol; } } //paint color (MODERN: undoable)
 				else MODERNplace(); //place block next to aimed surface
 			}
 			if (bstatus&1) bstatus &= ~1; //consume click
@@ -4546,7 +4557,7 @@ void doframe ()
 			if ((!(keystatus[0x2a])) && (MODERNrepeat(2,(bstatus&2) != 0)))
 			{
 				if (paintmode) { if (hind) { vx5.curcol = *hind; if (backedup >= 0) { voxrestore(); voxredraw(); } sprintf(message,"Color lifted"); messagetimeout = totclk+4000; } } //pipette
-				else if (hind) { voxdontrestore(); setcube(hit.x,hit.y,hit.z,-1); } //remove block
+				else if (hind) { voxdontrestore(); voxundosnap(hit.x-1,hit.y-1,hit.x+2,hit.y+2); setcube(hit.x,hit.y,hit.z,-1); } //remove block (MODERN: undoable)
 			}
 			if (bstatus&2) bstatus &= ~2; //consume click
 		}

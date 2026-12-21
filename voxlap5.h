@@ -275,6 +275,10 @@ extern void voxbackup (long, long, long, long, long);
 extern void voxdontrestore ();
 extern void voxrestore ();
 extern void voxredraw ();
+	//MODERN: multi-level undo ring (8 snapshots)
+extern long voxundopop ();
+extern void voxundosnap (long, long, long, long);
+extern void voxundoclear ();
 
 	//High-level (easy) picture loading function:
 extern void kpzload (const char *, int *, int *, int *, int *);

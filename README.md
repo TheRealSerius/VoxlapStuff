@@ -71,14 +71,20 @@ Keys are matched by physical position (scancodes): ZQSD on AZERTY = WASD on QWER
 | Arrow keys | Move the edit cursor |
 | Right Shift / Right Ctrl | Cursor up / down |
 | O | Drop a floating cursor (shape tools need 2 or 3 of them) |
-| Backspace | Remove the most recent cursor |
+| Shift+Backspace | Remove the most recent cursor |
 | Middle click (wheel click) | Toggle CURSOR MOVE mode: the camera freezes and ZQSD / arrows / Space / Ctrl steer the edit cursor instead |
 
 ### Undo
 
 | Input | Action |
 |---|---|
-| \ (backslash) | Undo the last edit; press again to redo |
+| Backspace | Undo, step by step (history of the last 8 edits) |
+| \ (backslash) | Revert / re-apply the live preview of the last shape edit |
+
+Backspace works everywhere, including while the color selector is open (it just
+closes it). Every mouse edit is undoable: place / remove block, paint strokes,
+blobs, shapes - each edit is one undo step. The history is cleared when a new
+map is loaded.
 
 ### Other handy keys (unchanged from the original Voxed)
 

@@ -119,6 +119,16 @@ static char *gstartv;
 long backtag, backedup = -1, bacx0, bacy0, bacx1, bacy1;
 char *bacsptr[262144];
 
+	//MODERN: multi-level undo ring. When a committed edit overwrites the single
+	//live backup slot, the old backup is moved here instead of being freed.
+	//voxundopop() (Backspace in voxed) restores the most recent snapshot.
+#define MODUNDDEPTH 8
+static long mundnum = 0, mundhead = 0;
+static long mundx0[MODUNDDEPTH], mundy0[MODUNDDEPTH];
+static long mundx1[MODUNDDEPTH], mundy1[MODUNDDEPTH];
+static char *mundptr[MODUNDDEPTH][262144];
+long voxundopop (); void voxundosnap (long, long, long, long); void voxundoclear ();
+
 	//Flash variables
 #define LOGFLASHVANG 9
 static lpoint2d gfc[(1<<LOGFLASHVANG)*8];
@@ -5006,6 +5016,7 @@ long loadvxl (const char *lodfilnam, dpoint3d *ipo, dpoint3d *ist, dpoint3d *ihe
 	kzread(ihe,24);
 	kzread(ifo,24);
 
+	voxundoclear(); //MODERN: drop undo history from the previous map
 	v = (char *)(&vbuf[1]); //1st dword for voxalloc compare logic optimization
 	kzread((void *)v,fsiz-kztell());
 
@@ -5704,11 +5715,24 @@ void scum2finish ()
 
 void voxdontrestore ()
 {
-	long i;
+	long i, slot;
 
 	if (backedup == 1)
 	{
-		for(i=(bacx1-bacx0)*(bacy1-bacy0)-1;i>=0;i--) voxdealloc(bacsptr[i]);
+			//MODERN: move the live backup into the undo ring (8 deep) instead
+			//of freeing it, so committed edits stay undoable. When the ring is
+			//full, the oldest snapshot is freed.
+		slot = mundhead;
+		if (mundnum == MODUNDDEPTH)
+		{
+			for(i=(mundx1[slot]-mundx0[slot])*(mundy1[slot]-mundy0[slot])-1;i>=0;i--)
+				if (mundptr[slot][i]) { voxdealloc(mundptr[slot][i]); mundptr[slot][i] = 0; }
+		}
+		for(i=(bacx1-bacx0)*(bacy1-bacy0)-1;i>=0;i--) mundptr[slot][i] = bacsptr[i];
+		mundx0[slot] = bacx0; mundy0[slot] = bacy0;
+		mundx1[slot] = bacx1; mundy1[slot] = bacy1;
+		mundhead = (mundhead+1)%MODUNDDEPTH;
+		if (mundnum < MODUNDDEPTH) mundnum++;
 	}
 	backedup = -1;
 }
@@ -5803,6 +5827,86 @@ void voxbackup (long x0, long y0, long x1, long y1, long tag)
 		}
 	}
 	else backedup = 0;
+}
+
+	//MODERN: multi-level undo. Restore the most recent ring snapshot.
+	//Returns 1 if something was restored, 0 if the ring is empty.
+long voxundopop ()
+{
+	long i, j, x, y, slot;
+	char *v;
+
+	if (mundnum <= 0) return(0);
+	slot = mundhead-1; if (slot < 0) slot += MODUNDDEPTH;
+
+	i = 0;
+	for(y=mundy0[slot];y<mundy1[slot];y++)
+	{
+		j = y*VSID;
+		for(x=mundx0[slot];x<mundx1[slot];x++)
+		{
+			v = sptr[j+x]; vx5.globalmass += v[1];
+			while (v[0]) { v += v[0]*4; vx5.globalmass += v[1]-v[3]; }
+
+			voxdealloc(sptr[j+x]);
+			sptr[j+x] = mundptr[slot][i]; i++;
+
+			v = sptr[j+x]; vx5.globalmass -= v[1];
+			while (v[0]) { v += v[0]*4; vx5.globalmass += v[3]-v[1]; }
+		}
+	}
+	if (vx5.vxlmipuse > 1) genmipvxl(mundx0[slot],mundy0[slot],mundx1[slot],mundy1[slot]);
+	mundhead = slot; mundnum--;
+	return(1);
+}
+
+	//MODERN: snapshot a region straight into the undo ring, for small
+	//single-voxel edits (paint, place/remove block) that do not use the
+	//live preview backup system. Call BEFORE modifying the voxels.
+void voxundosnap (long x0, long y0, long x1, long y1)
+{
+	long i, j, n, slot, x, y;
+	char *v;
+
+	x0 = max(x0-2,0); y0 = max(y0-2,0);
+	x1 = min(x1+2,VSID); y1 = min(y1+2,VSID);
+	if ((x1-x0)*(y1-y0) > 262144) return;
+
+	slot = mundhead;
+	if (mundnum == MODUNDDEPTH)
+	{
+		for(i=(mundx1[slot]-mundx0[slot])*(mundy1[slot]-mundy0[slot])-1;i>=0;i--)
+			if (mundptr[slot][i]) { voxdealloc(mundptr[slot][i]); mundptr[slot][i] = 0; }
+	}
+
+	i = 0;
+	for(y=y0;y<y1;y++)
+	{
+		j = y*VSID;
+		for(x=x0;x<x1;x++)
+		{
+			v = sptr[j+x];
+			n = slng(v);
+			mundptr[slot][i] = voxalloc(n);
+			copybuf((void *)v,(void *)mundptr[slot][i],n>>2);
+			i++;
+		}
+	}
+	mundx0[slot] = x0; mundy0[slot] = y0;
+	mundx1[slot] = x1; mundy1[slot] = y1;
+	mundhead = (mundhead+1)%MODUNDDEPTH;
+	if (mundnum < MODUNDDEPTH) mundnum++;
+}
+
+	//MODERN: clear the undo ring (frees snapshot memory)
+void voxundoclear ()
+{
+	long slot, i;
+
+	for(slot=0;slot<MODUNDDEPTH;slot++)
+		for(i=(mundx1[slot]-mundx0[slot])*(mundy1[slot]-mundy0[slot])-1;i>=0;i--)
+			if (mundptr[slot][i]) { voxdealloc(mundptr[slot][i]); mundptr[slot][i] = 0; }
+	mundnum = mundhead = 0;
 }
 
 //-------------------- editing backup / restore ends -------------------------

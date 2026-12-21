@@ -96,6 +96,7 @@ def main():
                 found = ("headless %dx%d" % (s, s), cols, s, s, None, None)
                 break
             print("headless %d failed at column %d offset %d/%d" % (s, bad, pos, len(data)))
+            print("bytes around failure: " + hexd(data[max(0,pos-16):pos+96], 112))
     if found is None:
         print("ERROR: could not parse this file with any known variant")
         raise SystemExit(1)

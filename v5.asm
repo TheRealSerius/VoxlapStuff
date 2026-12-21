@@ -823,7 +823,7 @@ _drawboundcubesse:
 	movaps xmm7, _ztabasm[MAXZSIZ*16]
 	movzx edi, word ptr [eax+4]
 	shl edi, 4
-	addps xmm7, _ztabasm[edi]
+	addps xmm7, oword ptr _ztabasm[edi]
 	movhlps xmm0, xmm7
 	ucomiss xmm0, _scisdist
 	jc retboundcube

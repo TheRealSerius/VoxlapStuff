@@ -53,62 +53,12 @@ D:\a\VoxlapStuff\VoxlapStuff\voxlap5.h(71): warning C4091: 'static ': ignored on
   % Total    % Received % Xferd  Average Speed  Time    Time    Time   Current
                                  Dload  Upload  Total   Spent   Left   Speed
   0      0   0      0   0      0      0      0                              0  0      0   0      0   0      0      0      0                              0  0      0   0      0   0      0      0      0                              0
-  0      0   0      0   0      0      0      0                              0100  3.13M 100  3.13M   0      0 10.12M      0                              0100  3.13M 100  3.13M   0      0 10.11M      0                              0100  3.13M 100  3.13M   0      0 10.11M      0                              0
+  0      0   0      0   0      0      0      0                              0100  3.13M 100  3.13M   0      0  7.93M      0                              0100  3.13M 100  3.13M   0      0  7.92M      0                              0100  3.13M 100  3.13M   0      0  7.92M      0                              0
 D:\a\VoxlapStuff\VoxlapStuff\uasm\res2inc.exe
 D:\a\VoxlapStuff\VoxlapStuff\uasm\uasm32.exe
 UASM v2.63, Dec 19 2026, Masm-compatible assembler.
 Portions Copyright (c) 1992-2002 Sybase, Inc. All Rights Reserved.
 Source code is available under the Sybase Open Watcom Public License.
 
-v5.asm(232) : Error A2030: Instruction or register not accepted in current CPU mode
-v5.asm(233) : Error A2030: Instruction or register not accepted in current CPU mode
-v5.asm(241) : Error A2030: Instruction or register not accepted in current CPU mode
-v5.asm(248) : Error A2030: Instruction or register not accepted in current CPU mode
-v5.asm(280) : Error A2030: Instruction or register not accepted in current CPU mode
-v5.asm(281) : Error A2030: Instruction or register not accepted in current CPU mode
-v5.asm(289) : Error A2030: Instruction or register not accepted in current CPU mode
-v5.asm(296) : Error A2030: Instruction or register not accepted in current CPU mode
-v5.asm(313) : Error A2030: Instruction or register not accepted in current CPU mode
-v5.asm(319) : Error A2030: Instruction or register not accepted in current CPU mode
-v5.asm(329) : Error A2030: Instruction or register not accepted in current CPU mode
-v5.asm(330) : Error A2030: Instruction or register not accepted in current CPU mode
-v5.asm(335) : Error A2030: Instruction or register not accepted in current CPU mode
-v5.asm(347) : Error A2030: Instruction or register not accepted in current CPU mode
-v5.asm(353) : Error A2030: Instruction or register not accepted in current CPU mode
-v5.asm(363) : Error A2030: Instruction or register not accepted in current CPU mode
-v5.asm(364) : Error A2030: Instruction or register not accepted in current CPU mode
-v5.asm(369) : Error A2030: Instruction or register not accepted in current CPU mode
-v5.asm(405) : Error A2030: Instruction or register not accepted in current CPU mode
-v5.asm(436) : Error A2030: Instruction or register not accepted in current CPU mode
-v5.asm(449) : Error A2030: Instruction or register not accepted in current CPU mode
-v5.asm(476) : Error A2030: Instruction or register not accepted in current CPU mode
-v5.asm(499) : Error A2030: Instruction or register not accepted in current CPU mode
-v5.asm(656) : Error A2030: Instruction or register not accepted in current CPU mode
-v5.asm(688) : Error A2030: Instruction or register not accepted in current CPU mode
-v5.asm(699) : Error A2030: Instruction or register not accepted in current CPU mode
-v5.asm(724) : Error A2030: Instruction or register not accepted in current CPU mode
-v5.asm(823) : Error A2030: Instruction or register not accepted in current CPU mode
-v5.asm(826) : Error A2030: Instruction or register not accepted in current CPU mode
-v5.asm(827) : Error A2030: Instruction or register not accepted in current CPU mode
-v5.asm(828) : Error A2030: Instruction or register not accepted in current CPU mode
-v5.asm(835) : Error A2030: Instruction or register not accepted in current CPU mode
-v5.asm(836) : Error A2030: Instruction or register not accepted in current CPU mode
-v5.asm(837) : Error A2030: Instruction or register not accepted in current CPU mode
-v5.asm(838) : Error A2030: Instruction or register not accepted in current CPU mode
-v5.asm(839) : Error A2030: Instruction or register not accepted in current CPU mode
-v5.asm(840) : Error A2030: Instruction or register not accepted in current CPU mode
-v5.asm(841) : Error A2030: Instruction or register not accepted in current CPU mode
-v5.asm(842) : Error A2030: Instruction or register not accepted in current CPU mode
-v5.asm(843) : Error A2030: Instruction or register not accepted in current CPU mode
-v5.asm(847) : Error A2030: Instruction or register not accepted in current CPU mode
-v5.asm(848) : Error A2030: Instruction or register not accepted in current CPU mode
-v5.asm(849) : Error A2030: Instruction or register not accepted in current CPU mode
-v5.asm(850) : Error A2030: Instruction or register not accepted in current CPU mode
-v5.asm(851) : Error A2030: Instruction or register not accepted in current CPU mode
-v5.asm(852) : Error A2030: Instruction or register not accepted in current CPU mode
-v5.asm(853) : Error A2030: Instruction or register not accepted in current CPU mode
-v5.asm(854) : Error A2030: Instruction or register not accepted in current CPU mode
-v5.asm(855) : Error A2030: Instruction or register not accepted in current CPU mode
-v5.asm(857) : Error A2030: Instruction or register not accepted in current CPU mode
-v5.asm(858) : Error A2030: Instruction or register not accepted in current CPU mode
-v5.asm(858) : Fatal error A1113: Too many errors
+v5.asm(826) : Error A2049: Invalid instruction operands
+v5.asm: 1128 lines, 1 passes, 3 ms, 0 warnings, 1 errors

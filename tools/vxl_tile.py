@@ -20,13 +20,14 @@ def walk_ken(data, sx, sy, strict):
             guard += 1
             if guard > 1024 or pos + 4 > len(data): return None, i, pos
             link = data[pos]; z0 = data[pos+1]; z1 = data[pos+2]
-            if z1 < z0 or z1 > 255: return None, i, pos
+            # last slab can be a 4-byte bottom marker with no colors
+            # (z1 == z0-1: air above z0, unexposed solid below)
+            if z1 < z0 - 1 or z1 > 255: return None, i, pos
             if z0 <= prevz1: return None, i, pos
-            if link > z1 - z0 + 2: return None, i, pos
             if link == 0:
                 pos += (z1 - z0 + 2) * 4
                 break
-            if link < 2: return None, i, pos
+            if link < 2 or link > z1 - z0 + 2: return None, i, pos
             pos += link * 4
             prevz1 = z1
         if pos > len(data): return None, i, start

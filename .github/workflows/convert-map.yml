@@ -1,0 +1,25 @@
+name: Convert map to 2048
+on:
+  push:
+    paths:
+      - "Maps/*.vxl"
+      - ".github/workflows/convert-map.yml"
+  workflow_dispatch:
+    inputs:
+      source:
+        description: "Source .vxl path in repo"
+        default: "Maps/Ghost_Town.vxl"
+        required: true
+
+jobs:
+  convert:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Convert (tile) map to 2048x2048
+        run: python3 tools/vxl_tile.py "${{ github.event.inputs.source || 'Maps/Ghost_Town.vxl' }}" "converted_2048.vxl" 2048
+      - uses: actions/upload-artifact@v4
+        with:
+          name: map-2048
+          path: converted_2048.vxl
+          if-no-files-found: error

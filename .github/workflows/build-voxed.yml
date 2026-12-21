@@ -5,6 +5,9 @@ on:
     branches: [main]
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: windows-latest
@@ -15,23 +18,39 @@ jobs:
       - name: Compile Voxed (32-bit, MASM)
         shell: cmd
         run: |
+          set LOG=%GITHUB_WORKSPACE%\build.log
+          echo === environment ===> "%LOG%"
           if exist "C:\Program Files\Microsoft Visual Studio\2022\Enterprise\Common7\Tools\VsDevCmd.bat" (
-            call "C:\Program Files\Microsoft Visual Studio\2022\Enterprise\Common7\Tools\VsDevCmd.bat" -arch=x86 -host_arch=x64
+            call "C:\Program Files\Microsoft Visual Studio\2022\Enterprise\Common7\Tools\VsDevCmd.bat" -arch=x86 -host_arch=x64 >> "%LOG%" 2>&1
           ) else (
-            call "C:\Program Files\Microsoft Visual Studio\17\Common7\Tools\VsDevCmd.bat" -arch=x86 -host_arch=x64
+            echo VsDevCmd 2022 not found, trying VS 17 path>> "%LOG%"
+            call "C:\Program Files\Microsoft Visual Studio\17\Common7\Tools\VsDevCmd.bat" -arch=x86 -host_arch=x64 >> "%LOG%" 2>&1
           )
-          cl /c /J /TP /Ox /Ob2 /EHsc /MD voxlap5.c
+          echo errorlevel after VsDevCmd: %errorlevel%>> "%LOG%"
+          where cl >> "%LOG%" 2>&1
+          cl /c /J /TP /permissive /Ox /Ob2 /EHsc /MD voxlap5.c >> "%LOG%" 2>&1
           if errorlevel 1 exit /b 1
-          cl /c /J /TP /Ox /Ob2 /EHsc /MD kplib.c
+          cl /c /J /TP /permissive /Ox /Ob2 /EHsc /MD kplib.c >> "%LOG%" 2>&1
           if errorlevel 1 exit /b 1
-          cl /c /J /TP /Ox /Ob2 /EHsc /MD /DNOSOUND winmain.cpp
+          cl /c /J /TP /permissive /Ox /Ob2 /EHsc /MD /DNOSOUND winmain.cpp >> "%LOG%" 2>&1
           if errorlevel 1 exit /b 1
-          cl /c /J /TP /Ox /Ob2 /EHsc /MD voxed.c
+          cl /c /J /TP /permissive /Ox /Ob2 /EHsc /MD voxed.c >> "%LOG%" 2>&1
           if errorlevel 1 exit /b 1
-          ml /c /coff v5.asm
+          ml /c /coff v5.asm >> "%LOG%" 2>&1
           if errorlevel 1 exit /b 1
-          link /OUT:voxed.exe voxed.obj voxlap5.obj v5.obj kplib.obj winmain.obj ddraw.lib dinput.lib dxguid.lib user32.lib gdi32.lib comdlg32.lib
+          link /SAFESEH:NO /OUT:voxed.exe voxed.obj voxlap5.obj v5.obj kplib.obj winmain.obj ddraw.lib dinput.lib dxguid.lib user32.lib gdi32.lib comdlg32.lib >> "%LOG%" 2>&1
           if errorlevel 1 exit /b 1
+          echo BUILD OK>> "%LOG%"
+
+      - name: Publish build log on failure
+        if: failure()
+        shell: bash
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add build.log || true
+          git commit -m "Build log from failed CI run [skip ci]" || true
+          git push
 
       - name: Upload Voxed.exe
         uses: actions/upload-artifact@v4

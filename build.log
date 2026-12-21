@@ -1,7 +1,16 @@
 === environment ===
-VsDevCmd 2022 not found, trying VS 17 path
-The system cannot find the path specified.
-errorlevel after VsDevCmd: 
-INFO: Could not find files for the given pattern(s).
-'cl' is not recognized as an internal or external command,
-operable program or batch file.
+ Volume in drive C is Windows
+ Volume Serial Number is 7091-F5DD
+
+ Directory of C:\Program Files\Microsoft Visual Studio
+
+12/13/2026  10:17 PM    <DIR>          .
+12/14/2026  12:59 AM    <DIR>          ..
+12/13/2026  10:17 PM    <DIR>          18
+               0 File(s)              0 bytes
+               3 Dir(s)  29,883,936,768 bytes free
+Using VS at: C:\Program Files\Microsoft Visual Studio\18\Enterprise
+**********************************************************************
+** Visual Studio 2026 Developer Command Prompt v18.13.0
+** Copyright (c) 2026 Microsoft Corporation
+**********************************************************************

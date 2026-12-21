@@ -2509,6 +2509,28 @@ static void MODERNcolorblob () //MODERN: paint a color sphere (brush size), geom
 	}
 }
 
+//MODERN: Emulate DirectInput press/hold/release for injected keys. DirectInput
+//only reports an event on a real press/release, so a raw injected value stayed
+//stuck forever (cursor/inserted objects drifting to map corners).
+static void MODERNinject (long dst, long held)
+{
+	if (held) { if (!keystatus[dst]) keystatus[dst] = 1; }
+	else keystatus[dst] = 0;
+}
+
+//MODERN: auto-repeat for held mouse buttons: first action immediate, then a
+//250ms pause shrinking 25% per repeat down to 30ms (place/destroy speed fix).
+static long MODERNrepeat (long btn) //btn: 1 = left, 2 = right
+{
+	static long nxtclk[2] = {0,0}, iv[2] = {0,0};
+	long i;
+	i = (btn == 1) ? 0 : 1;
+	if (!(obstatus & btn)) { iv[i] = 250; nxtclk[i] = totclk + iv[i]; return(1); }
+	if (totclk < nxtclk[i]) return(0);
+	iv[i] = max((iv[i]*3)>>2,30); nxtclk[i] = totclk + iv[i];
+	return(1);
+}
+
 void doframe ()
 {
 	vx5sprite tempspr;
@@ -2966,6 +2988,17 @@ void doframe ()
 	else if (hind)
 		print4x6(0L,8,0xc0c0c0,-1,"(%ld,%ld,%ld)",hit.x,hit.y,hit.z);
 
+	//MODERN: F11 debug overlay (keyboard/movement diagnosis)
+	{
+		static long moderndebug = 0;
+		if (keystatus[0x57]) { keystatus[0x57] = 0; moderndebug ^= 1; }
+		if (moderndebug)
+			print4x6(0,16,0x00ff00,-1,"dbg Z%d S%d Q%d D%d Sp%d LC%d RC%d RS%d fs%.2f iv(%.1f,%.1f,%.1f) pos(%.1f,%.1f,%.1f) bs%08lx",
+				keystatus[0x11],keystatus[0x1f],keystatus[0x1e],keystatus[0x20],keystatus[0x39],
+				keystatus[0x1d],keystatus[0x9d],keystatus[0x36],fsynctics,ivel.x,ivel.y,ivel.z,
+				ipos.x,ipos.y,ipos.z,bstatus);
+	}
+
 	//print4x6(0,24,0xffffff,-1,"Pos:(%.8f, %.8f, %.8f)",ipos.x,ipos.y,ipos.z);
 	//print4x6(0,32,0xffffff,-1,"Vec:(%.8f, %.8f, %.8f)",ivel.x,ivel.y,ivel.z);
 	//print4x6(0,40,0xffffff,-1,"MaxCliprad:%.8f",findmaxcr(ipos.x,ipos.y,ipos.z,CLIPRAD));
@@ -3047,27 +3080,30 @@ void doframe ()
 			static const long modblockkeys[] = { 0x2c,0x16,0x14,0x30,0x04,0x05,0x06,0x07 };
 			for(i=0;i<(long)(sizeof(modblockkeys)>>2);i++) keystatus[modblockkeys[i]] = 0;
 		}
-		//Edit cursor: arrows + RightShift(up) / RightCtrl(down) (mimics keypad):
-		if (keystatus[0xc8]) keystatus[0x4f] = max(keystatus[0x4f],keystatus[0xc8]); //Up    -> KP1 (forward)
-		if (keystatus[0xd0]) keystatus[0x50] = max(keystatus[0x50],keystatus[0xd0]); //Down  -> KP2 (backward)
-		if (keystatus[0xcb]) keystatus[0x4c] = max(keystatus[0x4c],keystatus[0xcb]); //Left  -> KP5
-		if (keystatus[0xcd]) keystatus[0x51] = max(keystatus[0x51],keystatus[0xcd]); //Right -> KP3
-		if (keystatus[0x36]) keystatus[0x4b] = max(keystatus[0x4b],keystatus[0x36]); //RShift -> KP4 (up)
-		if (keystatus[0x9d]) keystatus[0x9c] = max(keystatus[0x9c],keystatus[0x9d]); //RCtrl  -> KPEnter (down)
-		//Camera movement (AZERTY): Z/S/Q/D + Space(up) + LeftCtrl(down):
+		//Edit cursor: arrows + RightShift(up) / RightCtrl(down) (mimics keypad).
+		//MODERNinject gives injected keys clean press/hold/release semantics
+		//(bug fix: injected values previously stayed stuck forever, which made
+		// the edit cursor and inserted objects drift to a corner of the map).
+		MODERNinject(0x4f,keystatus[0xc8]); //Up    -> KP1 (forward)
+		MODERNinject(0x50,keystatus[0xd0]); //Down  -> KP2 (backward)
+		MODERNinject(0x4c,keystatus[0xcb]); //Left  -> KP5
+		MODERNinject(0x51,keystatus[0xcd]); //Right -> KP3
+		MODERNinject(0x4b,keystatus[0x36]|((keystatus[0x39]!=0)&&((bstatus&4)!=0))); //RShift or Space+middle -> KP4 (up)
+		MODERNinject(0x9c,keystatus[0x9d]); //RCtrl -> KPEnter (down)
+		//Camera movement (AZERTY): Z/S/Q/D + Space(up) + Ctrl(down):
 		if (keystatus[0x11]) { ivel.x += ifor.x; ivel.y += ifor.y; ivel.z += ifor.z; } //Z (avancer)
 		if (keystatus[0x1f]) { ivel.x -= ifor.x; ivel.y -= ifor.y; ivel.z -= ifor.z; } //S (reculer)
 		if (keystatus[0x1e]) { ivel.x -= istr.x; ivel.y -= istr.y; ivel.z -= istr.z; } //Q (gauche)
 		if (keystatus[0x20]) { ivel.x += istr.x; ivel.y += istr.y; ivel.z += istr.z; } //D (droite)
 		if (keystatus[0x39])
 		{
-			if (bstatus&4) keystatus[0x4b] = max(keystatus[0x4b],keystatus[0x39]); //MODERN: Space + middle button = cursor up
-			else { ivel.x += ihei.x; ivel.y += ihei.y; ivel.z += ihei.z; } //Space (monter)
+			if (!(bstatus&4)) { ivel.x += ihei.x; ivel.y += ihei.y; ivel.z += ihei.z; } //Space (monter); Space+middle = cursor up (above)
 		}
-		if (keystatus[0x1d]) { ivel.x -= ihei.x; ivel.y -= ihei.y; ivel.z -= ihei.z; } //LCtrl (descendre)
-		//Consume keys so the original handlers can't fire:
-		keystatus[0x11] = keystatus[0x1f] = keystatus[0x1e] = keystatus[0x20] = 0;
-		keystatus[0x39] = keystatus[0x1d] = keystatus[0x9d] = 0;
+		if (keystatus[0x1d] || (keystatus[0x9d] && ((numcurs <= 0) && (backtag != SETSPR)))) { ivel.x -= ihei.x; ivel.y -= ihei.y; ivel.z -= ihei.z; } //Ctrl (descendre; RCtrl also lowers cursor while editing)
+		//MODERN bug fix: movement keys are NOT consumed anymore. DirectInput
+		//reports a key only once per physical press, so consuming it here made
+		//holding ZQSD/Space/Ctrl register a single frame (keys seemed dead).
+		//Conflicting original handlers were remapped/disabled below instead.
 		//Enter: toggle edit/paint mode (edge triggered)
 		{ static long oenter = 0;
 		if (keystatus[0x1c]) { if (!oenter) { paintmode ^= 1; sprintf(message,"%s mode",paintmode?"PAINT":"EDIT"); messagetimeout = totclk+4000; } oenter = 1; } else oenter = 0;
@@ -3375,7 +3411,7 @@ void doframe ()
 	}
 
 	if (keystatus[0x13]) { keystatus[0x13] = 0; angincmode ^= 1; if (!angincmode) vx5.anginc = 1; }  //R
-	if (keystatus[0x1e]) { keystatus[0x1e] = 0; anglemode ^= 1; fixanglemode(); } //A
+	//MODERN: Q is now strafe-left; old anglemode toggle on this key removed
 
 	if (keystatus[0xe])    //Backspace (delete most recent cursor)
 	{
@@ -3733,11 +3769,7 @@ void doframe ()
 		backtag = SETHUL; voxredraw();
 	}
 
-	if ((keystatus[0x11]) && (numcurs >= 2)) //W (draw wall)
-	{
-		keystatus[0x11] = 0; tsolid = -((long)keystatus[0x2a]);
-		backtag = SETWAL; voxredraw();
-	}
+	//MODERN: Z is now move-forward; old "W (draw wall)" shortcut removed
 
 	if ((keystatus[0x2e]) && (numcurs >= 3)) //C (draw ceiling)
 	{
@@ -3992,9 +4024,8 @@ void doframe ()
 		}
 	}
 
-	if (keystatus[0x20]) //D (duplicate)
+	if (0) //MODERN: D is now strafe-right; old "duplicate" shortcut removed
 	{
-		keystatus[0x20] = 0;
 		if ((numcurs == 2) && (hind))
 		{
 			thit[0].x = hit.x; thit[0].y = hit.y; thit[0].z = hit.z;
@@ -4318,7 +4349,7 @@ void doframe ()
 		genmipvxl(0,0,VSID,VSID);
 	}
 
-	if (keystatus[0x1d])  //L.Ctrl
+	if (0) //MODERN: L.Ctrl is now descend camera (photonflash removed)
 	{
 		voxdontrestore();
 		photonflash(&ipos,0x01000000,512);
@@ -4332,7 +4363,7 @@ void doframe ()
 		if (hind) blursphere(&hit,32,keystatus[0x2a]);
 	}
 
-	if (keystatus[0x1f])  //S (suck out thin voxels)
+	if (0) //MODERN: S is now move-backward (suck removed)
 	{
 		voxdontrestore();
 		if (hind)
@@ -4461,10 +4492,12 @@ void doframe ()
 		//Middle button (wheel click): freeze camera, move edit cursor with mouse
 		if ((bstatus&4) && (!colselectmode))
 		{
-			if (fmousx < -2) keystatus[0x4c] = 1;
-			else if (fmousx > 2) keystatus[0x51] = 1;
-			if (fmousy < -2) keystatus[0x4f] = 1;
-			else if (fmousy > 2) keystatus[0x50] = 1;
+			if (fmousx < -2) MODERNinject(0x4c,1);
+			else if (fmousx > 2) MODERNinject(0x51,1);
+			else { MODERNinject(0x4c,0); MODERNinject(0x51,0); }
+			if (fmousy < -2) MODERNinject(0x4f,1);
+			else if (fmousy > 2) MODERNinject(0x50,1);
+			else { MODERNinject(0x4f,0); MODERNinject(0x50,0); }
 			fmousx = fmousy = 0; //don't rotate camera
 		}
 		//Left button: edit = place block / paint = apply color; Shift = add blob
@@ -4474,8 +4507,11 @@ void doframe ()
 			{
 				if (((bstatus&1) > (obstatus&1)) && (hind)) { hind = 0; thit[0] = hit; tsolid = 0; backtag = SETSPH; voxredraw(); }
 			}
-			else if (paintmode) { voxdontrestore(); if (hind) *hind = vx5.curcol; } //paint color
-			else MODERNplace(); //place block next to aimed surface
+			else if (MODERNrepeat(1))
+			{
+				if (paintmode) { voxdontrestore(); if (hind) *hind = vx5.curcol; } //paint color
+				else MODERNplace(); //place block next to aimed surface
+			}
 			bstatus &= ~1; //consume click
 		}
 		//Right button: edit = remove block / paint = pipette; Shift = blob
@@ -4489,8 +4525,11 @@ void doframe ()
 					else { hind = 0; thit[0] = hit; tsolid = -1; backtag = SETSPH; voxredraw(); }
 				}
 			}
-			else if (paintmode) { if (hind) { vx5.curcol = *hind; if (backedup >= 0) { voxrestore(); voxredraw(); } sprintf(message,"Color lifted"); messagetimeout = totclk+4000; } } //pipette
-			else if (hind) { voxdontrestore(); setcube(hit.x,hit.y,hit.z,-1); } //remove block
+			else if (MODERNrepeat(2))
+			{
+				if (paintmode) { if (hind) { vx5.curcol = *hind; if (backedup >= 0) { voxrestore(); voxredraw(); } sprintf(message,"Color lifted"); messagetimeout = totclk+4000; } } //pipette
+				else if (hind) { voxdontrestore(); setcube(hit.x,hit.y,hit.z,-1); } //remove block
+			}
 			bstatus &= ~2; //consume click
 		}
 	}
@@ -4616,9 +4655,9 @@ void doframe ()
 		}
 	}
 
-	if ((keystatus[0x39]) && (numcurs < MAXCURS)) //Space: Insert floating cursor
+	if ((keystatus[0x18]) && (numcurs < MAXCURS)) //MODERN: O = insert floating cursor (Space is now ascend)
 	{
-		keystatus[0x39] = 0;
+		keystatus[0x18] = 0;
 		if (editcurs == -1) { editcurs = numcurs; lastcurs = numcurs; }
 		if (numcurs+(editcurs==numcurs) <= 3)
 		{

@@ -54,7 +54,6 @@ Microsoft (R) Macro Assembler Version 14.52.37032.0
 Copyright (C) Microsoft Corporation.  All rights reserved.
 
  Assembling: v5.asm
-v5.asm(1) : error A2044:invalid character in file
 v5.asm(228) : error A2070:invalid instruction operands
 v5.asm(276) : error A2070:invalid instruction operands
 v5.asm(314) : error A2070:invalid instruction operands

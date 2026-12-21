@@ -20,7 +20,7 @@ jobs:
         with:
           arch: x86
 
-      - name: Compile Voxed (32-bit, MASM)
+      - name: Compile Voxed (32-bit, MSVC + UASM)
         shell: cmd
         run: |
           set LOG=%GITHUB_WORKSPACE%\build.log
@@ -35,7 +35,13 @@ jobs:
           if errorlevel 1 exit /b 1
           cl /c /J /TP /permissive /Ox /Ob2 /EHsc /MD voxed.c >> "%LOG%" 2>&1
           if errorlevel 1 exit /b 1
-          ml /c /coff v5.asm >> "%LOG%" 2>&1
+          curl -L -o uasm.zip https://github.com/Terraspace/UASM/releases/download/v2.63/uasm263_x86.zip >> "%LOG%" 2>&1
+          if errorlevel 1 exit /b 1
+          mkdir uasm
+          tar -xf uasm.zip -C uasm >> "%LOG%" 2>&1
+          dir /s /b uasm\*.exe >> "%LOG%" 2>&1
+          for /r "%GITHUB_WORKSPACE%\uasm" %%i in (uasm.exe) do set "UASM=%%i"
+          "%UASM%" -coff v5.asm >> "%LOG%" 2>&1
           if errorlevel 1 exit /b 1
           link /SAFESEH:NO /OUT:voxed.exe voxed.obj voxlap5.obj v5.obj kplib.obj winmain.obj ddraw.lib dinput.lib dxguid.lib user32.lib gdi32.lib comdlg32.lib >> "%LOG%" 2>&1
           if errorlevel 1 exit /b 1

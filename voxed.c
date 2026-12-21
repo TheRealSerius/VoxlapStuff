@@ -124,6 +124,7 @@ static char *helpbuf = 0;
 
 static float fmouseymul = .008; //MODERN: non-inverted vertical look ('Y' key still toggles)
 static long paintmode = 0; //MODERN: 0 = edit mode, 1 = paint mode
+static long cursormove = 0; //MODERN: 1 = edit-cursor move mode (middle-click toggle, camera frozen)
 static float fmousewheel = 0; //MODERN: mouse wheel accumulator (brush size)
 
 long anglemode = 0, angincmode = 0, gridmode = 0;
@@ -2518,16 +2519,17 @@ static void MODERNinject (long dst, long held)
 	else keystatus[dst] = 0;
 }
 
-//MODERN: auto-repeat for held mouse buttons: first action immediate, then a
-//250ms pause shrinking 25% per repeat down to 30ms (place/destroy speed fix).
+//MODERN: auto-repeat for held mouse buttons: 1st action immediate, then a
+//500ms pause, then one action every 300ms (place/destroy speed fix).
+//Blobs (Shift+click) bypass this: 1 blob per click max, no repeat.
 static long MODERNrepeat (long btn) //btn: 1 = left, 2 = right
 {
 	static long nxtclk[2] = {0,0}, iv[2] = {0,0};
 	long i;
 	i = (btn == 1) ? 0 : 1;
-	if (!(obstatus & btn)) { iv[i] = 250; nxtclk[i] = totclk + iv[i]; return(1); }
+	if (!(obstatus & btn)) { iv[i] = 500; nxtclk[i] = totclk + iv[i]; return(1); }
 	if (totclk < nxtclk[i]) return(0);
-	iv[i] = max((iv[i]*3)>>2,30); nxtclk[i] = totclk + iv[i];
+	iv[i] = 300; nxtclk[i] = totclk + iv[i];
 	return(1);
 }
 
@@ -3081,25 +3083,28 @@ void doframe ()
 			for(i=0;i<(long)(sizeof(modblockkeys)>>2);i++) keystatus[modblockkeys[i]] = 0;
 		}
 		//Edit cursor: arrows + RightShift(up) / RightCtrl(down) (mimics keypad).
-		//MODERNinject gives injected keys clean press/hold/release semantics
-		//(bug fix: injected values previously stayed stuck forever, which made
-		// the edit cursor and inserted objects drift to a corner of the map).
-		MODERNinject(0x4f,keystatus[0xc8]); //Up    -> KP1 (forward)
-		MODERNinject(0x50,keystatus[0xd0]); //Down  -> KP2 (backward)
-		MODERNinject(0x4c,keystatus[0xcb]); //Left  -> KP5
-		MODERNinject(0x51,keystatus[0xcd]); //Right -> KP3
-		MODERNinject(0x4b,keystatus[0x36]|((keystatus[0x39]!=0)&&((bstatus&4)!=0))); //RShift or Space+middle -> KP4 (up)
-		MODERNinject(0x9c,keystatus[0x9d]); //RCtrl -> KPEnter (down)
-		//Camera movement (AZERTY): Z/S/Q/D + Space(up) + Ctrl(down):
-		if (keystatus[0x11]) { ivel.x += ifor.x; ivel.y += ifor.y; ivel.z += ifor.z; } //Z (avancer)
-		if (keystatus[0x1f]) { ivel.x -= ifor.x; ivel.y -= ifor.y; ivel.z -= ifor.z; } //S (reculer)
-		if (keystatus[0x1e]) { ivel.x -= istr.x; ivel.y -= istr.y; ivel.z -= istr.z; } //Q (gauche)
-		if (keystatus[0x20]) { ivel.x += istr.x; ivel.y += istr.y; ivel.z += istr.z; } //D (droite)
-		if (keystatus[0x39])
+		//MODERNinject gives injected keys clean press/hold/release semantics.
+		//Bug fix: in getkparrows KP5 = forward and KP1 = strafe-left, the old
+		//Up->KP1 / Left->KP5 mapping had forward and left swapped.
+		//In CURSOR MOVE mode (middle-click toggle) ZQSD/Space/Ctrl steer the
+		//edit cursor too and the camera stays frozen.
+		MODERNinject(0x4c,keystatus[0xc8]|(cursormove&&keystatus[0x11])); //Up / Z -> KP5 (forward)
+		MODERNinject(0x50,keystatus[0xd0]|(cursormove&&keystatus[0x1f])); //Down / S -> KP2 (backward)
+		MODERNinject(0x4f,keystatus[0xcb]|(cursormove&&keystatus[0x1e])); //Left / Q -> KP1 (strafe left)
+		MODERNinject(0x51,keystatus[0xcd]|(cursormove&&keystatus[0x20])); //Right / D -> KP3 (strafe right)
+		MODERNinject(0x4b,keystatus[0x36]|(cursormove&&keystatus[0x39])); //RShift / Space (cursor mode) -> KP4 (up)
+		MODERNinject(0x9c,keystatus[0x9d]|(cursormove&&keystatus[0x1d])); //RCtrl / LCtrl (cursor mode) -> KPEnter (down)
+		//Camera movement (AZERTY): Z/S/Q/D + Space(up) + Ctrl(down).
+		//In this engine -z is up, so Space subtracts ihei and Ctrl adds it.
+		if (!cursormove)
 		{
-			if (!(bstatus&4)) { ivel.x += ihei.x; ivel.y += ihei.y; ivel.z += ihei.z; } //Space (monter); Space+middle = cursor up (above)
+			if (keystatus[0x11]) { ivel.x += ifor.x; ivel.y += ifor.y; ivel.z += ifor.z; } //Z (avancer)
+			if (keystatus[0x1f]) { ivel.x -= ifor.x; ivel.y -= ifor.y; ivel.z -= ifor.z; } //S (reculer)
+			if (keystatus[0x1e]) { ivel.x -= istr.x; ivel.y -= istr.y; ivel.z -= istr.z; } //Q (gauche)
+			if (keystatus[0x20]) { ivel.x += istr.x; ivel.y += istr.y; ivel.z += istr.z; } //D (droite)
+			if (keystatus[0x39]) { ivel.x -= ihei.x; ivel.y -= ihei.y; ivel.z -= ihei.z; } //Space (monter: -z = haut)
+			if (keystatus[0x1d] || (keystatus[0x9d] && ((numcurs <= 0) && (backtag != SETSPR)))) { ivel.x += ihei.x; ivel.y += ihei.y; ivel.z += ihei.z; } //Ctrl (descendre; RCtrl also lowers cursor while editing)
 		}
-		if (keystatus[0x1d] || (keystatus[0x9d] && ((numcurs <= 0) && (backtag != SETSPR)))) { ivel.x -= ihei.x; ivel.y -= ihei.y; ivel.z -= ihei.z; } //Ctrl (descendre; RCtrl also lowers cursor while editing)
 		//MODERN bug fix: movement keys are NOT consumed anymore. DirectInput
 		//reports a key only once per physical press, so consuming it here made
 		//holding ZQSD/Space/Ctrl register a single frame (keys seemed dead).
@@ -4489,23 +4494,25 @@ void doframe ()
 			if (i) { if (vx5.currad < 64) vx5.currad++; } else { if (vx5.currad > 1) vx5.currad--; }
 			sprintf(message,"Brush radius: %d",(long)vx5.currad); messagetimeout = totclk+4000;
 		}
-		//Middle button (wheel click): freeze camera, move edit cursor with mouse
-		if ((bstatus&4) && (!colselectmode))
+		//Middle button (wheel click): toggle CURSOR MOVE mode
+		//(camera frozen, edit cursor steered with ZQSD/arrows/Space/Ctrl)
+		if (((bstatus&4) > (obstatus&4)) && (!colselectmode))
 		{
-			if (fmousx < -2) MODERNinject(0x4c,1);
-			else if (fmousx > 2) MODERNinject(0x51,1);
-			else { MODERNinject(0x4c,0); MODERNinject(0x51,0); }
-			if (fmousy < -2) MODERNinject(0x4f,1);
-			else if (fmousy > 2) MODERNinject(0x50,1);
-			else { MODERNinject(0x4f,0); MODERNinject(0x50,0); }
-			fmousx = fmousy = 0; //don't rotate camera
+			cursormove ^= 1;
+			sprintf(message,"%s",cursormove ? "CURSOR MOVE (camera frozen)" : "CAMERA move");
+			messagetimeout = totclk+4000;
 		}
+		if (cursormove) fmousx = fmousy = 0; //freeze camera (no mouse look)
 		//Left button: edit = place block / paint = apply color; Shift = add blob
 		if ((bstatus&1) && (!colselectmode))
 		{
-			if (keystatus[0x2a]) //Shift: add blob (sphere, brush size)
+			if (keystatus[0x2a]) //Shift: 1 blob per click max (no auto-repeat)
 			{
-				if (((bstatus&1) > (obstatus&1)) && (hind)) { hind = 0; thit[0] = hit; tsolid = 0; backtag = SETSPH; voxredraw(); }
+				if (((bstatus&1) > (obstatus&1)) && (hind))
+				{
+					if (paintmode) MODERNcolorblob(); //paint: color brush with adjustable radius (wheel)
+					else { hind = 0; thit[0] = hit; tsolid = 0; backtag = SETSPH; voxredraw(); } //edit: add blob
+				}
 			}
 			else if (MODERNrepeat(1))
 			{

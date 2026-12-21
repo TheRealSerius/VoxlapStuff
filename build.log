@@ -50,108 +50,11 @@ D:\a\VoxlapStuff\VoxlapStuff\voxlap5.h(63): warning C4091: 'static ': ignored on
 D:\a\VoxlapStuff\VoxlapStuff\voxlap5.h(65): warning C4091: 'static ': ignored on left of '' when no variable is declared
 D:\a\VoxlapStuff\VoxlapStuff\voxlap5.h(69): warning C4091: 'static ': ignored on left of '' when no variable is declared
 D:\a\VoxlapStuff\VoxlapStuff\voxlap5.h(71): warning C4091: 'static ': ignored on left of '' when no variable is declared
-Microsoft (R) Macro Assembler Version 14.52.37032.0
-Copyright (C) Microsoft Corporation.  All rights reserved.
-
- Assembling: v5.asm
-v5.asm(230) : error A2070:invalid instruction operands
-v5.asm(232) : error A2085:instruction or register not accepted in current CPU mode
-v5.asm(233) : error A2085:instruction or register not accepted in current CPU mode
-v5.asm(241) : error A2085:instruction or register not accepted in current CPU mode
-v5.asm(248) : error A2085:instruction or register not accepted in current CPU mode
-v5.asm(278) : error A2070:invalid instruction operands
-v5.asm(280) : error A2085:instruction or register not accepted in current CPU mode
-v5.asm(281) : error A2085:instruction or register not accepted in current CPU mode
-v5.asm(289) : error A2085:instruction or register not accepted in current CPU mode
-v5.asm(296) : error A2085:instruction or register not accepted in current CPU mode
-v5.asm(313) : error A2085:instruction or register not accepted in current CPU mode
-v5.asm(316) : error A2070:invalid instruction operands
-v5.asm(319) : error A2085:instruction or register not accepted in current CPU mode
-v5.asm(329) : error A2085:instruction or register not accepted in current CPU mode
-v5.asm(330) : error A2085:instruction or register not accepted in current CPU mode
-v5.asm(335) : error A2085:instruction or register not accepted in current CPU mode
-v5.asm(347) : error A2085:instruction or register not accepted in current CPU mode
-v5.asm(350) : error A2070:invalid instruction operands
-v5.asm(353) : error A2085:instruction or register not accepted in current CPU mode
-v5.asm(363) : error A2085:instruction or register not accepted in current CPU mode
-v5.asm(364) : error A2085:instruction or register not accepted in current CPU mode
-v5.asm(369) : error A2085:instruction or register not accepted in current CPU mode
-v5.asm(405) : error A2085:instruction or register not accepted in current CPU mode
-v5.asm(434) : error A2070:invalid instruction operands
-v5.asm(436) : error A2085:instruction or register not accepted in current CPU mode
-v5.asm(447) : error A2070:invalid instruction operands
-v5.asm(449) : error A2085:instruction or register not accepted in current CPU mode
-v5.asm(467) : error A2070:invalid instruction operands
-v5.asm(476) : error A2085:instruction or register not accepted in current CPU mode
-v5.asm(499) : error A2085:instruction or register not accepted in current CPU mode
-v5.asm(656) : error A2085:instruction or register not accepted in current CPU mode
-v5.asm(688) : error A2085:instruction or register not accepted in current CPU mode
-v5.asm(689) : error A2070:invalid instruction operands
-v5.asm(699) : error A2085:instruction or register not accepted in current CPU mode
-v5.asm(724) : error A2085:instruction or register not accepted in current CPU mode
-v5.asm(823) : error A2085:instruction or register not accepted in current CPU mode
-v5.asm(826) : error A2085:instruction or register not accepted in current CPU mode
-v5.asm(827) : error A2085:instruction or register not accepted in current CPU mode
-v5.asm(828) : error A2085:instruction or register not accepted in current CPU mode
-v5.asm(835) : error A2085:instruction or register not accepted in current CPU mode
-v5.asm(836) : error A2085:instruction or register not accepted in current CPU mode
-v5.asm(837) : error A2085:instruction or register not accepted in current CPU mode
-v5.asm(838) : error A2085:instruction or register not accepted in current CPU mode
-v5.asm(839) : error A2085:instruction or register not accepted in current CPU mode
-v5.asm(840) : error A2085:instruction or register not accepted in current CPU mode
-v5.asm(841) : error A2085:instruction or register not accepted in current CPU mode
-v5.asm(842) : error A2085:instruction or register not accepted in current CPU mode
-v5.asm(843) : error A2085:instruction or register not accepted in current CPU mode
-v5.asm(847) : error A2085:instruction or register not accepted in current CPU mode
-v5.asm(848) : error A2085:instruction or register not accepted in current CPU mode
-v5.asm(849) : error A2085:instruction or register not accepted in current CPU mode
-v5.asm(850) : error A2085:instruction or register not accepted in current CPU mode
-v5.asm(851) : error A2085:instruction or register not accepted in current CPU mode
-v5.asm(852) : error A2085:instruction or register not accepted in current CPU mode
-v5.asm(853) : error A2085:instruction or register not accepted in current CPU mode
-v5.asm(854) : error A2085:instruction or register not accepted in current CPU mode
-v5.asm(855) : error A2085:instruction or register not accepted in current CPU mode
-v5.asm(857) : error A2085:instruction or register not accepted in current CPU mode
-v5.asm(858) : error A2085:instruction or register not accepted in current CPU mode
-v5.asm(859) : error A2085:instruction or register not accepted in current CPU mode
-v5.asm(860) : error A2085:instruction or register not accepted in current CPU mode
-v5.asm(861) : error A2085:instruction or register not accepted in current CPU mode
-v5.asm(864) : error A2085:instruction or register not accepted in current CPU mode
-v5.asm(866) : error A2085:instruction or register not accepted in current CPU mode
-v5.asm(867) : error A2085:instruction or register not accepted in current CPU mode
-v5.asm(874) : error A2085:instruction or register not accepted in current CPU mode
-v5.asm(875) : error A2085:instruction or register not accepted in current CPU mode
-v5.asm(876) : error A2085:instruction or register not accepted in current CPU mode
-v5.asm(877) : error A2085:instruction or register not accepted in current CPU mode
-v5.asm(878) : error A2085:instruction or register not accepted in current CPU mode
-v5.asm(879) : error A2085:instruction or register not accepted in current CPU mode
-v5.asm(880) : error A2085:instruction or register not accepted in current CPU mode
-v5.asm(881) : error A2085:instruction or register not accepted in current CPU mode
-v5.asm(882) : error A2085:instruction or register not accepted in current CPU mode
-v5.asm(884) : error A2085:instruction or register not accepted in current CPU mode
-v5.asm(885) : error A2085:instruction or register not accepted in current CPU mode
-v5.asm(886) : error A2085:instruction or register not accepted in current CPU mode
-v5.asm(888) : error A2085:instruction or register not accepted in current CPU mode
-v5.asm(889) : error A2085:instruction or register not accepted in current CPU mode
-v5.asm(892) : error A2085:instruction or register not accepted in current CPU mode
-v5.asm(893) : error A2085:instruction or register not accepted in current CPU mode
-v5.asm(894) : error A2085:instruction or register not accepted in current CPU mode
-v5.asm(895) : error A2085:instruction or register not accepted in current CPU mode
-v5.asm(900) : error A2085:instruction or register not accepted in current CPU mode
-v5.asm(901) : error A2085:instruction or register not accepted in current CPU mode
-v5.asm(915) : error A2085:instruction or register not accepted in current CPU mode
-v5.asm(924) : error A2085:instruction or register not accepted in current CPU mode
-v5.asm(932) : error A2085:instruction or register not accepted in current CPU mode
-v5.asm(934) : error A2085:instruction or register not accepted in current CPU mode
-v5.asm(936) : error A2070:invalid instruction operands
-v5.asm(1002) : error A2070:invalid instruction operands
-v5.asm(1020) : error A2070:invalid instruction operands
-v5.asm(1032) : error A2085:instruction or register not accepted in current CPU mode
-v5.asm(1033) : error A2085:instruction or register not accepted in current CPU mode
-v5.asm(1045) : error A2070:invalid instruction operands
-v5.asm(1056) : error A2085:instruction or register not accepted in current CPU mode
-v5.asm(1057) : error A2085:instruction or register not accepted in current CPU mode
-v5.asm(1060) : error A2085:instruction or register not accepted in current CPU mode
-v5.asm(1061) : error A2085:instruction or register not accepted in current CPU mode
-v5.asm(1062) : error A2085:instruction or register not accepted in current CPU mode
-v5.asm(1063) : fatal error A1012:error count exceeds 100; stopping assembly
+  % Total    % Received % Xferd  Average Speed  Time    Time    Time   Current
+                                 Dload  Upload  Total   Spent   Left   Speed
+  0      0   0      0   0      0      0      0                              0  0      0   0      0   0      0      0      0                              0  0      0   0      0   0      0      0      0                              0
+  0      0   0      0   0      0      0      0                              0100  3.13M 100  3.13M   0      0  4.34M      0                              0100  3.13M 100  3.13M   0      0  4.34M      0                              0100  3.13M 100  3.13M   0      0  4.34M      0                              0
+D:\a\VoxlapStuff\VoxlapStuff\uasm\res2inc.exe
+D:\a\VoxlapStuff\VoxlapStuff\uasm\uasm32.exe
+'"D:\a\VoxlapStuff\VoxlapStuff\uasm\Samples\Win64\uasm.exe"' is not recognized as an internal or external command,
+operable program or batch file.

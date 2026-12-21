@@ -19,7 +19,7 @@ You may use this code for non-commercial purposes as long as credit is maintaine
 #include <ddraw.h>
 #endif
 #ifndef NOINPUT
-#define DIRECTINPUT_VERSION 0x0300
+#define DIRECTINPUT_VERSION 0x0700 //MODERN: 0x0300 -> 0x0700 for c_dfDIMouse2 (5-button mouse)
 #include <dinput.h>
 #endif
 #ifndef NOSOUND

@@ -39,7 +39,35 @@ Microsoft (R) C/C++ Optimizing Compiler Version 19.52.37032 for x86
 Copyright (C) Microsoft Corporation.  All rights reserved.
 
 winmain.cpp
-winmain.cpp(2638): error C2065: 'c_dfDIMouse2': undeclared identifier
 winmain.cpp(2697): warning C4644: usage of the macro-based offsetof pattern in constant expressions is non-standard; use offsetof defined in the C++ standard library instead
 winmain.cpp(2698): warning C4644: usage of the macro-based offsetof pattern in constant expressions is non-standard; use offsetof defined in the C++ standard library instead
 winmain.cpp(2699): warning C4644: usage of the macro-based offsetof pattern in constant expressions is non-standard; use offsetof defined in the C++ standard library instead
+Microsoft (R) C/C++ Optimizing Compiler Version 19.52.37032 for x86
+Copyright (C) Microsoft Corporation.  All rights reserved.
+
+voxed.c
+D:\a\VoxlapStuff\VoxlapStuff\voxlap5.h(63): warning C4091: 'static ': ignored on left of '' when no variable is declared
+D:\a\VoxlapStuff\VoxlapStuff\voxlap5.h(65): warning C4091: 'static ': ignored on left of '' when no variable is declared
+D:\a\VoxlapStuff\VoxlapStuff\voxlap5.h(69): warning C4091: 'static ': ignored on left of '' when no variable is declared
+D:\a\VoxlapStuff\VoxlapStuff\voxlap5.h(71): warning C4091: 'static ': ignored on left of '' when no variable is declared
+Microsoft (R) Macro Assembler Version 14.52.37032.0
+Copyright (C) Microsoft Corporation.  All rights reserved.
+
+ Assembling: v5.asm
+v5.asm(1) : error A2044:invalid character in file
+v5.asm(228) : error A2070:invalid instruction operands
+v5.asm(276) : error A2070:invalid instruction operands
+v5.asm(314) : error A2070:invalid instruction operands
+v5.asm(348) : error A2070:invalid instruction operands
+v5.asm(432) : error A2070:invalid instruction operands
+v5.asm(445) : error A2070:invalid instruction operands
+v5.asm(465) : error A2070:invalid instruction operands
+v5.asm(687) : error A2070:invalid instruction operands
+v5.asm(930) : error A2070:invalid instruction operands
+v5.asm(932) : error A2070:invalid instruction operands
+v5.asm(934) : error A2070:invalid instruction operands
+v5.asm(1000) : error A2070:invalid instruction operands
+v5.asm(1018) : error A2070:invalid instruction operands
+v5.asm(1043) : error A2070:invalid instruction operands
+v5.asm(1103) : error A2070:invalid instruction operands
+v5.asm(1105) : error A2070:invalid instruction operands

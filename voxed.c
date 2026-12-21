@@ -2522,12 +2522,15 @@ static void MODERNinject (long dst, long held)
 //MODERN: auto-repeat for held mouse buttons: 1st action immediate, then a
 //500ms pause, then one action every 300ms (place/destroy speed fix).
 //Blobs (Shift+click) bypass this: 1 blob per click max, no repeat.
-static long MODERNrepeat (long btn) //btn: 1 = left, 2 = right
+//Uses its own held-state tracker: the bstatus bits are consumed further
+//down the frame, so obstatus can't be trusted for edge detection.
+static long MODERNrepeat (long btn, long held) //btn: 1 = left, 2 = right
 {
-	static long nxtclk[2] = {0,0}, iv[2] = {0,0};
+	static long nxtclk[2] = {0,0}, iv[2] = {0,0}, washeld[2] = {0,0};
 	long i;
 	i = (btn == 1) ? 0 : 1;
-	if (!(obstatus & btn)) { iv[i] = 500; nxtclk[i] = totclk + iv[i]; return(1); }
+	if (!held) { washeld[i] = 0; return(0); }
+	if (!washeld[i]) { washeld[i] = 1; iv[i] = 500; nxtclk[i] = totclk + iv[i]; return(1); }
 	if (totclk < nxtclk[i]) return(0);
 	iv[i] = 300; nxtclk[i] = totclk + iv[i];
 	return(1);
@@ -3103,7 +3106,7 @@ void doframe ()
 			if (keystatus[0x1e]) { ivel.x -= istr.x; ivel.y -= istr.y; ivel.z -= istr.z; } //Q (gauche)
 			if (keystatus[0x20]) { ivel.x += istr.x; ivel.y += istr.y; ivel.z += istr.z; } //D (droite)
 			if (keystatus[0x39]) { ivel.x -= ihei.x; ivel.y -= ihei.y; ivel.z -= ihei.z; } //Space (monter: -z = haut)
-			if (keystatus[0x1d] || (keystatus[0x9d] && ((numcurs <= 0) && (backtag != SETSPR)))) { ivel.x += ihei.x; ivel.y += ihei.y; ivel.z += ihei.z; } //Ctrl (descendre; RCtrl also lowers cursor while editing)
+			if (keystatus[0x1d]) { ivel.x += ihei.x; ivel.y += ihei.y; ivel.z += ihei.z; } //LCtrl only (descendre; RCtrl is reserved for the edit cursor)
 		}
 		//MODERN bug fix: movement keys are NOT consumed anymore. DirectInput
 		//reports a key only once per physical press, so consuming it here made
@@ -3124,10 +3127,10 @@ void doframe ()
 			if (!colselectmode) { if (backedup >= 0) { voxrestore(); voxredraw(); } }
 			else { if ((backedup < 0) && (hind)) vx5.curcol = *hind; rgb2cub(vx5.curcol,&cmousx,&cmousy,&gbri); fcmousx = (float)cmousx; fcmousy = (float)cmousy; }
 		}
-		//A: decrease brush radius (= wheel down; AZERTY 'A' = scancode 0x10)
-		if (keystatus[0x10]) { keystatus[0x1a] = max(keystatus[0x1a],keystatus[0x10]); keystatus[0x10] = 0; }
-		//E: increase brush radius (= wheel up; edge triggered)
-		{ static long oe = 0; if (keystatus[0x12]) { if (!oe) keystatus[0x1b] = 1; oe = 1; } else oe = 0; keystatus[0x12] = 0; }
+		//A: decrease brush radius, 1 step per press (= wheel down)
+		{ static long oa = 0; if (keystatus[0x10]) { if ((!oa) && (vx5.currad > 1)) { vx5.currad--; if (backedup >= 0) { voxrestore(); voxredraw(); } sprintf(message,"Brush radius: %d",(long)vx5.currad); messagetimeout = totclk+4000; } oa = 1; } else oa = 0; keystatus[0x10] = 0; }
+		//E: increase brush radius, 1 step per press (= wheel up)
+		{ static long oe = 0; if (keystatus[0x12]) { if ((!oe) && (vx5.currad < 64)) { vx5.currad++; if (backedup >= 0) { voxrestore(); voxredraw(); } sprintf(message,"Brush radius: %d",(long)vx5.currad); messagetimeout = totclk+4000; } oe = 1; } else oe = 0; keystatus[0x12] = 0; }
 		//F: insert .KV6/.KVX/.VOX file (flash functionality removed)
 		if (keystatus[0x21]) { keystatus[0x21] = 0; keystatus[0x16] = 1; }
 		//C: select .PNG texture file (old V function)
@@ -4504,40 +4507,48 @@ void doframe ()
 		}
 		if (cursormove) fmousx = fmousy = 0; //freeze camera (no mouse look)
 		//Left button: edit = place block / paint = apply color; Shift = add blob
-		if ((bstatus&1) && (!colselectmode))
+		//(edge/repeat tracking is local: bstatus bits get consumed below, so
+		// obstatus can't be used for edge detection)
+		if (!colselectmode)
 		{
-			if (keystatus[0x2a]) //Shift: 1 blob per click max (no auto-repeat)
+			static long lblob = 0;
+			if ((keystatus[0x2a]) && (bstatus&1))
 			{
-				if (((bstatus&1) > (obstatus&1)) && (hind))
+				if ((!lblob) && (hind)) //1 blob per click, never repeated
 				{
 					if (paintmode) MODERNcolorblob(); //paint: color brush with adjustable radius (wheel)
 					else { hind = 0; thit[0] = hit; tsolid = 0; backtag = SETSPH; voxredraw(); } //edit: add blob
 				}
+				lblob = 1;
 			}
-			else if (MODERNrepeat(1))
+			else lblob = 0;
+			if ((!(keystatus[0x2a])) && (MODERNrepeat(1,(bstatus&1) != 0)))
 			{
 				if (paintmode) { voxdontrestore(); if (hind) *hind = vx5.curcol; } //paint color
 				else MODERNplace(); //place block next to aimed surface
 			}
-			bstatus &= ~1; //consume click
+			if (bstatus&1) bstatus &= ~1; //consume click
 		}
 		//Right button: edit = remove block / paint = pipette; Shift = blob
-		if ((bstatus&2) && (!colselectmode))
+		if (!colselectmode)
 		{
-			if (keystatus[0x2a]) //Shift: remove blob / paint color blob
+			static long rblob = 0;
+			if ((keystatus[0x2a]) && (bstatus&2))
 			{
-				if (((bstatus&2) > (obstatus&2)) && (hind))
+				if ((!rblob) && (hind)) //1 blob per click, never repeated
 				{
 					if (paintmode) MODERNcolorblob();
 					else { hind = 0; thit[0] = hit; tsolid = -1; backtag = SETSPH; voxredraw(); }
 				}
+				rblob = 1;
 			}
-			else if (MODERNrepeat(2))
+			else rblob = 0;
+			if ((!(keystatus[0x2a])) && (MODERNrepeat(2,(bstatus&2) != 0)))
 			{
 				if (paintmode) { if (hind) { vx5.curcol = *hind; if (backedup >= 0) { voxrestore(); voxredraw(); } sprintf(message,"Color lifted"); messagetimeout = totclk+4000; } } //pipette
 				else if (hind) { voxdontrestore(); setcube(hit.x,hit.y,hit.z,-1); } //remove block
 			}
-			bstatus &= ~2; //consume click
+			if (bstatus&2) bstatus &= ~2; //consume click
 		}
 	}
 	//----------------------------------------

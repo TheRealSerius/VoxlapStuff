@@ -1,16 +1,45 @@
 === environment ===
- Volume in drive C is Windows
- Volume Serial Number is 7091-F5DD
+C:\Program Files\Microsoft Visual Studio\18\Enterprise\VC\Tools\MSVC\14.52.37025\bin\Hostx86\x86\cl.exe
+C:\Program Files\Microsoft Visual Studio\18\Enterprise\VC\Tools\MSVC\14.52.37025\bin\Hostx86\x86\ml.exe
+Microsoft (R) C/C++ Optimizing Compiler Version 19.52.37032 for x86
+Copyright (C) Microsoft Corporation.  All rights reserved.
 
- Directory of C:\Program Files\Microsoft Visual Studio
+voxlap5.c
+D:\a\VoxlapStuff\VoxlapStuff\voxlap5.h(63): warning C4091: 'static ': ignored on left of '' when no variable is declared
+D:\a\VoxlapStuff\VoxlapStuff\voxlap5.h(65): warning C4091: 'static ': ignored on left of '' when no variable is declared
+D:\a\VoxlapStuff\VoxlapStuff\voxlap5.h(69): warning C4091: 'static ': ignored on left of '' when no variable is declared
+D:\a\VoxlapStuff\VoxlapStuff\voxlap5.h(71): warning C4091: 'static ': ignored on left of '' when no variable is declared
+voxlap5.c(522): warning C4838: conversion from 'unsigned __int64' to 'const __int64' requires a narrowing conversion
+voxlap5.c(538): warning C4838: conversion from 'unsigned __int64' to 'const __int64' requires a narrowing conversion
+voxlap5.c(540): warning C4838: conversion from 'unsigned __int64' to 'const __int64' requires a narrowing conversion
+voxlap5.c(543): warning C4838: conversion from 'unsigned __int64' to 'const __int64' requires a narrowing conversion
+voxlap5.c(554): warning C4838: conversion from 'unsigned __int64' to 'const __int64' requires a narrowing conversion
+voxlap5.c(555): warning C4838: conversion from 'unsigned __int64' to 'const __int64' requires a narrowing conversion
+voxlap5.c(555): warning C4838: conversion from 'unsigned __int64' to 'const __int64' requires a narrowing conversion
+voxlap5.c(555): warning C4838: conversion from 'unsigned __int64' to 'const __int64' requires a narrowing conversion
+voxlap5.c(557): warning C4838: conversion from 'unsigned __int64' to 'const __int64' requires a narrowing conversion
+voxlap5.c(558): warning C4838: conversion from 'unsigned __int64' to 'const __int64' requires a narrowing conversion
+voxlap5.c(558): warning C4838: conversion from 'unsigned __int64' to 'const __int64' requires a narrowing conversion
+voxlap5.c(559): warning C4838: conversion from 'unsigned __int64' to 'const __int64' requires a narrowing conversion
+voxlap5.c(560): warning C4838: conversion from 'unsigned __int64' to 'const __int64' requires a narrowing conversion
+voxlap5.c(561): warning C4838: conversion from 'unsigned __int64' to 'const __int64' requires a narrowing conversion
+voxlap5.c(561): warning C4838: conversion from 'unsigned __int64' to 'const __int64' requires a narrowing conversion
+voxlap5.c(562): warning C4838: conversion from 'unsigned __int64' to 'const __int64' requires a narrowing conversion
+voxlap5.c(562): warning C4838: conversion from 'unsigned __int64' to 'const __int64' requires a narrowing conversion
+voxlap5.c(562): warning C4838: conversion from 'unsigned __int64' to 'const __int64' requires a narrowing conversion
+voxlap5.c(563): warning C4838: conversion from 'unsigned __int64' to 'const __int64' requires a narrowing conversion
+voxlap5.c(9146): warning C4838: conversion from 'unsigned long' to 'long' requires a narrowing conversion
+voxlap5.c(9146): warning C4838: conversion from 'unsigned long' to 'long' requires a narrowing conversion
+Microsoft (R) C/C++ Optimizing Compiler Version 19.52.37032 for x86
+Copyright (C) Microsoft Corporation.  All rights reserved.
 
-12/13/2026  10:17 PM    <DIR>          .
-12/14/2026  12:59 AM    <DIR>          ..
-12/13/2026  10:17 PM    <DIR>          18
-               0 File(s)              0 bytes
-               3 Dir(s)  29,883,936,768 bytes free
-Using VS at: C:\Program Files\Microsoft Visual Studio\18\Enterprise
-**********************************************************************
-** Visual Studio 2026 Developer Command Prompt v18.13.0
-** Copyright (c) 2026 Microsoft Corporation
-**********************************************************************
+kplib.c
+kplib.c(136): warning C4838: conversion from 'unsigned int' to 'const int' requires a narrowing conversion
+Microsoft (R) C/C++ Optimizing Compiler Version 19.52.37032 for x86
+Copyright (C) Microsoft Corporation.  All rights reserved.
+
+winmain.cpp
+winmain.cpp(2638): error C2065: 'c_dfDIMouse2': undeclared identifier
+winmain.cpp(2697): warning C4644: usage of the macro-based offsetof pattern in constant expressions is non-standard; use offsetof defined in the C++ standard library instead
+winmain.cpp(2698): warning C4644: usage of the macro-based offsetof pattern in constant expressions is non-standard; use offsetof defined in the C++ standard library instead
+winmain.cpp(2699): warning C4644: usage of the macro-based offsetof pattern in constant expressions is non-standard; use offsetof defined in the C++ standard library instead

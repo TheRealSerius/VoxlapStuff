@@ -1,0 +1,7 @@
+=== environment ===
+VsDevCmd 2022 not found, trying VS 17 path
+The system cannot find the path specified.
+errorlevel after VsDevCmd: 
+INFO: Could not find files for the given pattern(s).
+'cl' is not recognized as an internal or external command,
+operable program or batch file.

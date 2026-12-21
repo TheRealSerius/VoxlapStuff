@@ -2,7 +2,7 @@
 .XMM
 
 USEZBUFFER EQU 1       ;To disable, put ; in front of line
-LVSID EQU 10           ;log2(VSID) - used for mip-mapping index adjustment
+LVSID EQU 11           ;log2(VSID) - used for mip-mapping index adjustment
 VSID EQU (1 SHL LVSID) ;should match VSID in VOXLAP5.H (adjust LVSID, not this)
 LOGPREC EQU (8+12)
 

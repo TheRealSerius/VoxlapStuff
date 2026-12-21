@@ -3086,7 +3086,7 @@ void doframe ()
 			else
 			{
 				vx5.mipscandist += (vx5.mipscandist>>2);
-				if (vx5.mipscandist > 1536) vx5.mipscandist = 1536;
+				if (vx5.mipscandist > 3072) vx5.mipscandist = 3072;
 			}
 		}
 		else
@@ -3099,7 +3099,7 @@ void doframe ()
 			else
 			{
 				vx5.maxscandist += (vx5.maxscandist>>2);
-				if (vx5.maxscandist > 1536) vx5.maxscandist = 1536;
+				if (vx5.maxscandist > 3072) vx5.maxscandist = 3072;
 			}
 		}
 		sprintf(message,"mip=%d max=%d",vx5.mipscandist,vx5.maxscandist);
@@ -4224,7 +4224,7 @@ void doframe ()
 	{
 		keystatus[0x44] = 0;
 		if (vx5.vxlmipuse > 1)      { vx5.vxlmipuse = 1; vx5.maxscandist = 256; }
-		else { vx5.mipscandist = 128; vx5.vxlmipuse = 9; vx5.maxscandist = 1536; }
+		else { vx5.mipscandist = 128; vx5.vxlmipuse = 9; vx5.maxscandist = 3072; }
 		genmipvxl(0,0,VSID,VSID);
 	}
 

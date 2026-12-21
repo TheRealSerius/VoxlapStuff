@@ -7,7 +7,7 @@
 
 #define USEZBUFFER 1
 
-#define PREC (256*4096)
+#define PREC (256*2048)
 #define CMPPREC (256*4096)
 #define FPREC (256*4096)
 #define USEV5ASM 1
@@ -1408,7 +1408,7 @@ void setflash (float px, float py, float pz, long flashradius, long numang, long
 	vx5.miny = ipy-flashradius; vx5.maxy = ipy+flashradius+1;
 	vx5.minz = ipz-flashradius; vx5.maxz = ipz+flashradius+1;
 
-	if (flashradius > 2047) flashradius = 2047;
+	if (flashradius > 4095) flashradius = 4095;
 	flashradius *= FPREC;
 
 	flashbrival = (intens<<24);
@@ -3458,7 +3458,7 @@ void opticast ()
 #else
 	for(i=0;i<256+4;i++) gylookup[i] = (i*PREC-gposz);
 #endif
-	gmaxscandist = min(max(vx5.maxscandist,1),2047)*PREC;
+	gmaxscandist = min(max(vx5.maxscandist,1),4095)*PREC;
 
 #if (USEZBUFFER != 1)
 	hrend = hrendnoz; vrend = vrendnoz;
@@ -8438,7 +8438,7 @@ void drawspherefill (float ox, float oy, float oz, float bakrad, long col)
 		if (ofogdist >= 0) //If fog enabled...
 		{
 			ftol(sqrt(ox*ox + oy*oy),&sx); //Use cylindrical x-y distance for fog
-			if (sx > 2047) sx = 2047;
+			if (sx > 4095) sx = 4095;
 			sx = (long)(*(short *)&foglut[sx]);
 			col = ((((( vx5.fogcol     &255)-( col     &255))*sx)>>15)    ) +
 					((((((vx5.fogcol>> 8)&255)-((col>> 8)&255))*sx)>>15)<< 8) +
@@ -9414,7 +9414,7 @@ static void updatereflects (vx5sprite *spr)
 	if (ofogdist >= 0)
 	{
 		ftol(sqrt((spr->p.x-gipos.x)*(spr->p.x-gipos.x) + (spr->p.y-gipos.y)*(spr->p.y-gipos.y)),&i);
-		if (i > 2047) i = 2047;
+		if (i > 4095) i = 4095;
 		fogmul = foglut[i];
 
 #if 0
@@ -12143,7 +12143,7 @@ void voxsetframebuffer (long p, long b, long x, long y)
 					(((__int64)(vx5.fogcol&0x00ff00))<< 8) +
 					(((__int64)(vx5.fogcol&0x0000ff))    );
 
-		if (vx5.maxscandist > 2047) vx5.maxscandist = 2047;
+		if (vx5.maxscandist > 4095) vx5.maxscandist = 4095;
 		if ((vx5.maxscandist != ofogdist) && (vx5.maxscandist > 0))
 		{
 			ofogdist = vx5.maxscandist;
@@ -12530,7 +12530,7 @@ long initvoxlap ()
 	vx5.anginc = 1; //Higher=faster (1:full,2:half)
 	vx5.sideshademode = 0; setsideshades(0,0,0,0,0,0);
 	vx5.mipscandist = 128;
-	vx5.maxscandist = 256; //must be <= 2047
+	vx5.maxscandist = 256; //must be <= 4095
 	vx5.colfunc = curcolfunc; //This prevents omission bugs from crashing voxlap5
 	vx5.curcol = 0x80804c33;
 	vx5.currad = 8;

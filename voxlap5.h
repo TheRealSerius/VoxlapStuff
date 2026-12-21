@@ -4,7 +4,7 @@
 #define MAXXDIM 1024
 #define MAXYDIM 768
 #define PI 3.141592653589793
-#define VSID 1024   //Maximum .VXL dimensions in both x & y direction
+#define VSID 2048   //Maximum .VXL dimensions in both x & y direction
 #define MAXZDIM 256 //Maximum .VXL dimensions in z direction (height)
 
 #pragma pack(push,1)

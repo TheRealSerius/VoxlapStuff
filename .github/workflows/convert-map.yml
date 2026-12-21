@@ -12,6 +12,9 @@ on:
         default: "Maps/Ghost_Town.vxl"
         required: true
 
+permissions:
+  contents: write
+
 jobs:
   convert:
     runs-on: ubuntu-latest

@@ -42,6 +42,12 @@ jobs:
           dir /s /b uasm\*.exe >> "%LOG%" 2>&1
           "%GITHUB_WORKSPACE%\uasm\uasm32.exe" -coff v5.asm >> "%LOG%" 2>&1
           if errorlevel 1 exit /b 1
+          echo LIBRARY dinput.dll> dinput.def
+          echo EXPORTS>> dinput.def
+          echo DirectInputCreateA>> dinput.def
+          echo DirectInputCreateW>> dinput.def
+          lib /def:dinput.def /machine:x86 /out:dinput.lib >> "%LOG%" 2>&1
+          if errorlevel 1 exit /b 1
           link /SAFESEH:NO /OUT:voxed.exe voxed.obj voxlap5.obj v5.obj kplib.obj winmain.obj ddraw.lib dinput.lib dxguid.lib user32.lib gdi32.lib comdlg32.lib >> "%LOG%" 2>&1
           if errorlevel 1 exit /b 1
           echo BUILD OK>> "%LOG%"

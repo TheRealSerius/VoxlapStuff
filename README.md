@@ -1,0 +1,111 @@
+# Voxed Modern
+
+Voxed is Ken Silverman's voxel map editor for the Voxlap engine (http://advsys.net/ken).
+This build ("VoxlapStuff") keeps the original engine, but replaces the 1996-era
+controls with modern, familiar ones.
+
+## What is in this package
+
+| File | Description |
+|---|---|
+| `voxed.exe` | The editor (32-bit, Windows) |
+| `Maps/Ghost_Town_2048.vxl` | The Ace of Spades map "Ghost Town" (by Serious_Sim), converted to this engine's 2048x2048 format |
+| `Maps/Ghost_Town.txt` | Original description of the map |
+
+## Getting started
+
+Double-click `voxed.exe`, or launch it with a map:
+
+```
+voxed.exe Maps\Ghost_Town_2048.vxl
+```
+
+(Dragging the .vxl file onto voxed.exe works too.)
+
+## Modern bindings
+
+### Camera
+
+| Input | Action |
+|---|---|
+| Z / S | Move forward / backward |
+| Q / D | Strafe left / right |
+| Space | Fly up |
+| Left Ctrl | Fly down |
+| Left Shift (hold) | Slow movement (x0.25) |
+| Mouse button 5 / X2 (hold) | Fast movement (x4) |
+| Mouse | Look around (vertical axis is not inverted; `Y` still toggles inversion) |
+
+Keys are matched by physical position (scancodes): ZQSD on AZERTY = WASD on QWERTY.
+
+### Edit / Paint modes
+
+| Input | Action |
+|---|---|
+| Enter, or mouse button 4 / X1 | Toggle EDIT / PAINT mode |
+
+- **EDIT mode**: place and remove blocks.
+- **PAINT mode**: recolor voxels without touching the geometry.
+
+### Mouse buttons (left = build, right = remove)
+
+| Input | EDIT mode | PAINT mode |
+|---|---|---|
+| Left click | Place a block on the aimed surface | Apply the current color |
+| Right click | Delete the aimed block | Pipette: lift the color of the aimed voxel |
+| Hold a button | Auto-repeat (immediate, then one action every 300 ms after a short delay) | Same |
+| Shift + Left click | Add a sphere (blob) of the current brush radius, one per click | Paint a color sphere of the brush radius |
+| Shift + Right click | Delete that sphere | - |
+
+### Brush size
+
+| Input | Action |
+|---|---|
+| Mouse wheel | Brush radius from 1 to 64 |
+| A / E | Radius -1 / +1 |
+
+### Edit cursor (the 3D cursor used by the shape tools)
+
+| Input | Action |
+|---|---|
+| Arrow keys | Move the edit cursor |
+| Right Shift / Right Ctrl | Cursor up / down |
+| O | Drop a floating cursor (shape tools need 2 or 3 of them) |
+| Backspace | Remove the most recent cursor |
+| Middle click (wheel click) | Toggle CURSOR MOVE mode: the camera freezes and ZQSD / arrows / Space / Ctrl steer the edit cursor instead |
+
+### Undo
+
+| Input | Action |
+|---|---|
+| \ (backslash) | Undo the last edit; press again to redo |
+
+### Other handy keys (unchanged from the original Voxed)
+
+| Key | Action |
+|---|---|
+| Tab | Lift the color under the crosshair |
+| X | Paint color permanently |
+| G | Color selector |
+| F | Insert a .KV6/.KVX/.VOX model |
+| C | Select a .PNG texture |
+| V | Project-paint the selected .PNG |
+| K / Shift+K | Insert / delete ellipsoid |
+| M / Shift+M | Insert / delete 3D convex hull |
+| F11 | Debug overlay (keyboard / movement diagnosis) |
+
+The complete original key reference is in `voxedhlp.txt` (shipped with the source
+repository).
+
+## About Ghost Town 2048
+
+"Ghost Town" is an Ace of Spades map by Serious_Sim, originally 512x512.
+This engine uses 2048x2048 maps, so the map was converted losslessly and tiled
+4x4: the 2048x2048 version is 16 copies of the original, and the edges wrap
+seamlessly. Colors and geometry are untouched.
+
+## Credits
+
+- Voxlap engine and Voxed editor: Ken Silverman (http://advsys.net/ken)
+- Modern bindings and build pipeline: TheRealSerius
+- Map "Ghost Town": Serious_Sim (Ace of Spades community)

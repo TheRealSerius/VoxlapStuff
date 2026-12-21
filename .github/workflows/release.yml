@@ -1,0 +1,83 @@
+name: Release
+
+on:
+  push:
+    paths:
+      - ".github/workflows/release.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup MSVC x86 environment
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x86
+
+      - name: Compile Voxed (32-bit, MSVC + UASM)
+        shell: cmd
+        run: |
+          set LOG=%GITHUB_WORKSPACE%\build.log
+          cl /c /J /TP /permissive /Ox /Ob2 /EHsc /MD voxlap5.c >> "%LOG%" 2>&1
+          if errorlevel 1 exit /b 1
+          cl /c /J /TP /permissive /Ox /Ob2 /EHsc /MD kplib.c >> "%LOG%" 2>&1
+          if errorlevel 1 exit /b 1
+          cl /c /J /TP /permissive /Ox /Ob2 /EHsc /MD /DNOSOUND winmain.cpp >> "%LOG%" 2>&1
+          if errorlevel 1 exit /b 1
+          cl /c /J /TP /permissive /Ox /Ob2 /EHsc /MD voxed.c >> "%LOG%" 2>&1
+          if errorlevel 1 exit /b 1
+          curl -L -o uasm.zip https://github.com/Terraspace/UASM/releases/download/v2.63/uasm263_x86.zip >> "%LOG%" 2>&1
+          if errorlevel 1 exit /b 1
+          mkdir uasm
+          tar -xf uasm.zip -C uasm >> "%LOG%" 2>&1
+          "%GITHUB_WORKSPACE%\uasm\uasm32.exe" -coff v5.asm >> "%LOG%" 2>&1
+          if errorlevel 1 exit /b 1
+          echo LIBRARY dinput.dll> dinput.def
+          echo EXPORTS>> dinput.def
+          echo DirectInputCreateA>> dinput.def
+          echo DirectInputCreateW>> dinput.def
+          lib /def:dinput.def /machine:x86 /out:dinput.lib >> "%LOG%" 2>&1
+          if errorlevel 1 exit /b 1
+          link /SAFESEH:NO /OUT:voxed.exe voxed.obj voxlap5.obj v5.obj kplib.obj winmain.obj ddraw.lib dxguid.lib user32.lib gdi32.lib comdlg32.lib >> "%LOG%" 2>&1
+          if errorlevel 1 exit /b 1
+
+      - name: Package zip (voxed.exe + README + map)
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path pkg\Maps | Out-Null
+          Copy-Item voxed.exe pkg\
+          Copy-Item README.md pkg\
+          Copy-Item Maps\Ghost_Town.txt pkg\Maps\
+          Expand-Archive Maps\Ghost_Town_2048.zip pkg\maptmp -Force
+          $vxl = Get-ChildItem pkg\maptmp -Recurse -Filter *.vxl | Select-Object -First 1
+          if (-not $vxl) { throw "No .vxl found inside Maps/Ghost_Town_2048.zip" }
+          Copy-Item $vxl.FullName pkg\Maps\Ghost_Town_2048.vxl -Force
+          Compress-Archive -Path pkg\* -DestinationPath voxed-modern-v1.0.0.zip -Force
+          Write-Host "Zip content:"
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          [System.IO.Compression.ZipFile]::OpenRead("$PWD\voxed-modern-v1.0.0.zip").Entries | ForEach-Object { Write-Host $_.FullName $_.Length }
+
+      - name: Create GitHub release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $notes = @"
+          Voxed (Ken Silverman's Voxlap map editor) with modern bindings: ZQSD/WASD camera, place/remove blocks with the mouse (with auto-repeat), paint mode with pipette, brush radius on the wheel, cursor-move mode on middle click, undo on backslash.
+
+          Includes the Ace of Spades map Ghost Town by Serious_Sim, converted and tiled from 512x512 to 2048x2048 (16 seamless copies).
+
+          See README.md inside the zip for the full binding list.
+          "@
+          if (gh release view v1.0.0) {
+            gh release upload v1.0.0 voxed-modern-v1.0.0.zip --clobber
+          } else {
+            gh release create v1.0.0 voxed-modern-v1.0.0.zip --title "Voxed Modern v1.0.0 (with Ghost Town 2048)" --notes $notes
+          }
+          gh release view v1.0.0

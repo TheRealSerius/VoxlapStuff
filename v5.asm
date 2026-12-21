@@ -1,4 +1,4 @@
-﻿.686
+.686
 .XMM
 
 USEZBUFFER EQU 1       ;To disable, put ; in front of line

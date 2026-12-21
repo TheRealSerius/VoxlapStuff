@@ -21,6 +21,9 @@ You may use this code for non-commercial purposes as long as credit is maintaine
 #ifndef NOINPUT
 #define DIRECTINPUT_VERSION 0x0700 //MODERN: 0x0300 -> 0x0700 for c_dfDIMouse2 (5-button mouse)
 #include <dinput.h>
+#ifndef DIDFT_OPTIONAL
+#define DIDFT_OPTIONAL 0x80000000
+#endif
 //MODERN: dinput.lib no longer ships with modern Windows SDKs. The standard data
 //formats (normally exported by dinput.lib) are defined locally instead.
 static const DIOBJECTDATAFORMAT dfDIKeyboard[256] = {

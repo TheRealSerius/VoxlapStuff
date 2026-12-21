@@ -53,15 +53,22 @@ D:\a\VoxlapStuff\VoxlapStuff\voxlap5.h(71): warning C4091: 'static ': ignored on
   % Total    % Received % Xferd  Average Speed  Time    Time    Time   Current
                                  Dload  Upload  Total   Spent   Left   Speed
   0      0   0      0   0      0      0      0                              0  0      0   0      0   0      0      0      0                              0  0      0   0      0   0      0      0      0                              0
-  0      0   0      0   0      0      0      0                              0100  3.13M 100  3.13M   0      0  7.83M      0                              0100  3.13M 100  3.13M   0      0  7.83M      0                              0100  3.13M 100  3.13M   0      0  7.82M      0                              0
+  0      0   0      0   0      0      0      0                              0100  3.13M 100  3.13M   0      0  9.02M      0                              0100  3.13M 100  3.13M   0      0  9.02M      0                              0100  3.13M 100  3.13M   0      0  9.01M      0                              0
 D:\a\VoxlapStuff\VoxlapStuff\uasm\res2inc.exe
 D:\a\VoxlapStuff\VoxlapStuff\uasm\uasm32.exe
 UASM v2.63, Dec 19 2026, Masm-compatible assembler.
 Portions Copyright (c) 1992-2002 Sybase, Inc. All Rights Reserved.
 Source code is available under the Sybase Open Watcom Public License.
 
-v5.asm: 1128 lines, 2 passes, 5 ms, 0 warnings, 0 errors
+v5.asm: 1128 lines, 2 passes, 4 ms, 0 warnings, 0 errors
+Microsoft (R) Library Manager Version 14.52.37032.0
+Copyright (C) Microsoft Corporation.  All rights reserved.
+
+   Creating library dinput.lib and object dinput.exp
 Microsoft (R) Incremental Linker Version 14.52.37032.0
 Copyright (C) Microsoft Corporation.  All rights reserved.
 
-LINK : fatal error LNK1181: cannot open input file 'dinput.lib'
+winmain.obj : error LNK2019: unresolved external symbol _DirectInputCreateA@16 referenced in function _WinMain@16
+winmain.obj : error LNK2019: unresolved external symbol _c_dfDIMouse2 referenced in function _WinMain@16
+winmain.obj : error LNK2019: unresolved external symbol _c_dfDIKeyboard referenced in function _WinMain@16
+voxed.exe : fatal error LNK1120: 3 unresolved externals

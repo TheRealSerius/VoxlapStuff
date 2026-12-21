@@ -20,17 +20,20 @@ jobs:
       - name: Convert (tile) map to 2048x2048
         env:
           SRC: ${{ github.event.inputs.source || 'Maps/Ghost_Town.vxl' }}
+          GT: ${{ github.token }}
         run: |
           rc=0
           python3 tools/vxl_tile.py "$SRC" converted_2048.vxl 2048 > convert.log 2>&1 || rc=$?
           cat convert.log
-          if [ "$rc" != "0" ]; then
-            git config user.name "github-actions[bot]"
-            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            git add convert.log
-            git commit -m "Conversion log from failed CI run [skip ci]"
-            git push
-          fi
+          # Publish diagnostics via the Contents API (bypasses local git state)
+          sha=$(curl -s -H "Authorization: token $GT" \
+            https://api.github.com/repos/TheRealSerius/VoxlapStuff/contents/convert.log \
+            | jq -r ".sha // empty")
+          b64=$(base64 -w0 convert.log)
+          if [ -n "$sha" ]; then payload=$(jq -n --arg b "$b64" '{message:"Conversion log [skip ci]",content:$b,sha:"'"$sha"'"}');
+          else payload=$(jq -n --arg b "$b64" '{message:"Conversion log [skip ci]",content:$b}'); fi
+          curl -s -X PUT -H "Authorization: token $GT" -H "Accept: application/vnd.github+json" \
+            https://api.github.com/repos/TheRealSerius/VoxlapStuff/contents/convert.log -d "$payload"
           exit $rc
       - uses: actions/upload-artifact@v4
         if: success()

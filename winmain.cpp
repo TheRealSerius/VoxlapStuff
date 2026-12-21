@@ -2635,7 +2635,7 @@ long initmouse (HWND hwnd)
 	char buf[256];
 
 	if ((hr = gpdi->CreateDevice(GUID_SysMouse,&gpMouse,0)) < 0) goto initmouse_bad;
-	if ((hr = gpMouse->SetDataFormat(&c_dfDIMouse)) < 0) goto initmouse_bad;
+	if ((hr = gpMouse->SetDataFormat(&c_dfDIMouse2)) < 0) goto initmouse_bad;
 	if ((hr = gpMouse->SetCooperativeLevel(hwnd,dinputmouseflags)) < 0) goto initmouse_bad;
 
 	dinputevent[0] = CreateEvent(0,0,0,0); if (!dinputevent[0]) goto initmouse_bad;
@@ -2705,6 +2705,8 @@ void readmouse (float *fmousx, float *fmousy, float *fmousz, long *bstatus)
 											gbstatus = ((gbstatus&~4)|((lpdidod->dwData>>5)&4)); moult[0] = -1; break;
 				case DIMOFS_BUTTON3: if (lpdidod->dwData&128) ext_mbstatus[3] = 1|2; else ext_mbstatus[3] &= 2;
 											gbstatus = ((gbstatus&~8)|((lpdidod->dwData>>4)&8)); moult[0] = -1; break;
+				case (DIMOFS_BUTTON0+16): if (lpdidod->dwData&128) ext_mbstatus[4] = 1|2; else ext_mbstatus[4] &= 2; //MODERN: mouse button 5 (X2)
+											gbstatus = ((gbstatus&~16)|((lpdidod->dwData&128)?16:0)); moult[0] = -1; break;
 			}
 			i++; lpdidod = &MousBuffer[i];
 		} while ((i < (long)dwItems) && ((long)lpdidod->dwTimeStamp == moult[0]));

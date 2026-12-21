@@ -122,7 +122,9 @@ long messagetimeout = 0;
 static long helpmode = 0, helpleng, helpypos = 0;
 static char *helpbuf = 0;
 
-static float fmouseymul = -.008;
+static float fmouseymul = .008; //MODERN: non-inverted vertical look ('Y' key still toggles)
+static long paintmode = 0; //MODERN: 0 = edit mode, 1 = paint mode
+static float fmousewheel = 0; //MODERN: mouse wheel accumulator (brush size)
 
 long anglemode = 0, angincmode = 0, gridmode = 0;
 long notepadmode = -1, notepadinsertmode = 1, notepadcurstime = 0;
@@ -2469,6 +2471,44 @@ void uninitapp ()
 	uninitvoxlap();
 }
 
+//----------------------- MODERN BINDINGS helpers -----------------------
+static void MODERNplace () //MODERN: place a block on the aimed surface
+{
+	static const long modfdx[6] = {-1,1,0,0,0,0};
+	static const long modfdy[6] = {0,0,-1,1,0,0};
+	static const long modfdz[6] = {0,0,0,0,-1,1};
+	long nx, ny, nz;
+	if (!hind) return;
+	voxdontrestore();
+	if ((hdir < 0) || (hdir > 5)) { setcube(hit.x,hit.y,hit.z,vx5.curcol); return; }
+	nx = hit.x+modfdx[hdir]; ny = hit.y+modfdy[hdir]; nz = hit.z+modfdz[hdir];
+	if (((unsigned long)nx < VSID) && ((unsigned long)ny < VSID) && ((unsigned long)nz < MAXZDIM))
+		setcube(nx,ny,nz,vx5.curcol);
+}
+
+static void MODERNcolorblob () //MODERN: paint a color sphere (brush size), geometry unchanged
+{
+	long xx, yy, zz, m, j, rr;
+	rr = (long)vx5.currad;
+	for(xx=hit.x-rr+1;xx<hit.x+rr;xx++)
+	{
+		if ((unsigned long)xx >= VSID) continue;
+		for(yy=hit.y-rr+1;yy<hit.y+rr;yy++)
+		{
+			m = (xx-hit.x)*(xx-hit.x)+(yy-hit.y)*(yy-hit.y)-rr*rr;
+			if (m >= 0) continue;
+			if ((unsigned long)yy >= VSID) continue;
+			for(zz=1;zz<rr;zz++) if (zz*zz+m >= 0) break;
+			m = zz-1;
+			for(zz=hit.z-m;zz<=hit.z+m;zz++)
+			{
+				j = getcube(xx,yy,zz);
+				if ((unsigned long)j >= 2) *(long *)j = vx5.curcol;
+			}
+		}
+	}
+}
+
 void doframe ()
 {
 	vx5sprite tempspr;
@@ -3002,12 +3042,44 @@ void doframe ()
 	ivel.x = ivel.y = ivel.z = 0;
 	if (!(helpmode&1))
 	{
-			//Keyboard controls
-		if (keystatus[0xcb]) { ivel.x -= istr.x; ivel.y -= istr.y; ivel.z -= istr.z; }
-		if (keystatus[0xcd]) { ivel.x += istr.x; ivel.y += istr.y; ivel.z += istr.z; }
-		if (keystatus[0xc8]) { ivel.x += ifor.x; ivel.y += ifor.y; ivel.z += ifor.z; }
-		if (keystatus[0xd0]) { ivel.x -= ifor.x; ivel.y -= ifor.y; ivel.z -= ifor.z; }
-		if (keystatus[0x9d]) { ivel.x -= ihei.x; ivel.y -= ihei.y; ivel.z -= ihei.z; } //Rt.Ctrl
+		//------- MODERN BINDINGS (keyboard) -------
+		{
+			static const long modblockkeys[] = { 0x2c,0x2e,0x14,0x30,0x04,0x05,0x06,0x07 };
+			for(i=0;i<(long)(sizeof(modblockkeys)>>2);i++) keystatus[modblockkeys[i]] = 0;
+		}
+		//Edit cursor: arrows + RightShift(up) / RightCtrl(down) (mimics keypad):
+		if (keystatus[0xc8]) keystatus[0x4f] = max(keystatus[0x4f],keystatus[0xc8]); //Up    -> KP1 (forward)
+		if (keystatus[0xd0]) keystatus[0x50] = max(keystatus[0x50],keystatus[0xd0]); //Down  -> KP2 (backward)
+		if (keystatus[0xcb]) keystatus[0x4c] = max(keystatus[0x4c],keystatus[0xcb]); //Left  -> KP5
+		if (keystatus[0xcd]) keystatus[0x51] = max(keystatus[0x51],keystatus[0xcd]); //Right -> KP3
+		if (keystatus[0x36]) keystatus[0x4b] = max(keystatus[0x4b],keystatus[0x36]); //RShift -> KP4 (up)
+		if (keystatus[0x9d]) keystatus[0x9c] = max(keystatus[0x9c],keystatus[0x9d]); //RCtrl  -> KPEnter (down)
+		//Camera movement (AZERTY): Z/S/Q/D + Space(up) + LeftCtrl(down):
+		if (keystatus[0x11]) { ivel.x += ifor.x; ivel.y += ifor.y; ivel.z += ifor.z; } //Z (avancer)
+		if (keystatus[0x1f]) { ivel.x -= ifor.x; ivel.y -= ifor.y; ivel.z -= ifor.z; } //S (reculer)
+		if (keystatus[0x1e]) { ivel.x -= istr.x; ivel.y -= istr.y; ivel.z -= istr.z; } //Q (gauche)
+		if (keystatus[0x20]) { ivel.x += istr.x; ivel.y += istr.y; ivel.z += istr.z; } //D (droite)
+		if (keystatus[0x39]) { ivel.x += ihei.x; ivel.y += ihei.y; ivel.z += ihei.z; } //Space (monter)
+		if (keystatus[0x1d]) { ivel.x -= ihei.x; ivel.y -= ihei.y; ivel.z -= ihei.z; } //LCtrl (descendre)
+		//Consume keys so the original handlers can't fire:
+		keystatus[0x11] = keystatus[0x1f] = keystatus[0x1e] = keystatus[0x20] = 0;
+		keystatus[0x39] = keystatus[0x1d] = keystatus[0x9d] = 0;
+		//Enter: toggle edit/paint mode (edge triggered)
+		{ static long oenter = 0;
+		if (keystatus[0x1c]) { if (!oenter) { paintmode ^= 1; sprintf(message,"%s mode",paintmode?"PAINT":"EDIT"); messagetimeout = totclk+4000; } oenter = 1; } else oenter = 0;
+		keystatus[0x1c] = 0; }
+		//PageUp/PageDown: cycle texture/pattern
+		if (keystatus[0xc9]) { colfnum++; if (colfnum >= (long)numcolfunc) colfnum = 0; keystatus[0xc9] = 0; }
+		if (keystatus[0xd1]) { colfnum--; if (colfnum < 0) colfnum = numcolfunc-1; keystatus[0xd1] = 0; }
+		//G: toggle RGB color bar (replaces old Enter function)
+		if (keystatus[0x22])
+		{
+			keystatus[0x22] = 0;
+			colselectmode ^= 1;
+			if (!colselectmode) { if (backedup >= 0) { voxrestore(); voxredraw(); } }
+			else { if ((backedup < 0) && (hind)) vx5.curcol = *hind; rgb2cub(vx5.curcol,&cmousx,&cmousy,&gbri); fcmousx = (float)cmousx; fcmousy = (float)cmousy; }
+		}
+		//------------------------------------------
 		if (keystatus[0x52]) { ivel.x += ihei.x; ivel.y += ihei.y; ivel.z += ihei.z; } //KP0
 	}
 	else
@@ -4352,7 +4424,60 @@ void doframe ()
 
 	//if (keystatus[?]) { } //` (Look at voxel cache graphically)
 
-	obstatus = bstatus; readmouse(&fmousx,&fmousy,&bstatus);
+	obstatus = bstatus; readmouse(&fmousx,&fmousy,&fmousewheel,&bstatus);
+
+	//------- MODERN BINDINGS (mouse) -------
+	if (!(helpmode&1))
+	{
+		//Mouse button 4 (X1): toggle edit/paint mode
+		if (((bstatus&8) > (obstatus&8)) && (!colselectmode))
+			{ paintmode ^= 1; sprintf(message,"%s mode",paintmode?"PAINT":"EDIT"); messagetimeout = totclk+4000; }
+		//Mouse button 5 (X2): insert .KV6/.KVX/.VOX file (same as 'U')
+		if (((bstatus&16) > (obstatus&16)) && (!colselectmode)) keystatus[0x16] = 1;
+		//Mouse wheel: brush (sphere) size
+		if (fmousewheel != 0)
+		{
+			i = (fmousewheel > 0); fmousewheel = 0;
+			if (i) { if (vx5.currad < 64) vx5.currad++; } else { if (vx5.currad > 1) vx5.currad--; }
+			sprintf(message,"Brush radius: %d",(long)vx5.currad); messagetimeout = totclk+4000;
+		}
+		//Middle button (wheel click): freeze camera, move edit cursor with mouse
+		if ((bstatus&4) && (!colselectmode))
+		{
+			if (fmousx < -2) keystatus[0x4c] = 1;
+			else if (fmousx > 2) keystatus[0x51] = 1;
+			if (fmousy < -2) keystatus[0x4f] = 1;
+			else if (fmousy > 2) keystatus[0x50] = 1;
+			fmousx = fmousy = 0; //don't rotate camera
+		}
+		//Left button: edit = place block / paint = apply color; Shift = add blob
+		if ((bstatus&1) && (!colselectmode))
+		{
+			if (keystatus[0x2a]) //Shift: add blob (sphere, brush size)
+			{
+				if (((bstatus&1) > (obstatus&1)) && (hind)) { hind = 0; thit[0] = hit; tsolid = 0; backtag = SETSPH; voxredraw(); }
+			}
+			else if (paintmode) { voxdontrestore(); if (hind) *hind = vx5.curcol; } //paint color
+			else MODERNplace(); //place block next to aimed surface
+			bstatus &= ~1; //consume click
+		}
+		//Right button: edit = remove block / paint = pipette; Shift = blob
+		if ((bstatus&2) && (!colselectmode))
+		{
+			if (keystatus[0x2a]) //Shift: remove blob / paint color blob
+			{
+				if (((bstatus&2) > (obstatus&2)) && (hind))
+				{
+					if (paintmode) MODERNcolorblob();
+					else { hind = 0; thit[0] = hit; tsolid = -1; backtag = SETSPH; voxredraw(); }
+				}
+			}
+			else if (paintmode) { if (hind) { vx5.curcol = *hind; if (backedup >= 0) { voxrestore(); voxredraw(); } sprintf(message,"Color lifted"); messagetimeout = totclk+4000; } } //pipette
+			else if (hind) { voxdontrestore(); setcube(hit.x,hit.y,hit.z,-1); } //remove block
+			bstatus &= ~2; //consume click
+		}
+	}
+	//----------------------------------------
 
 #if (USETDHELP != 0)
 	if (helpmode&1)

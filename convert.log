@@ -1,4 +1,8 @@
 file size: 8707312 bytes
-header: magic=00282800 xsiz=2150643515 ysiz=2631680
 first 128 bytes: 00 28 28 00 3b 37 30 80 00 28 28 00 3a 30 32 80 00 28 28 00 3d 30 33 80 00 28 28 00 3c 37 30 80 00 28 28 00 3f 30 34 80 00 28 28 00 3e 36 34 80 00 28 28 00 39 36 31 80 00 28 28 00 38 34 33 80 00 28 28 00 3b 37 31 80 00 28 28 00 3a 33 32 80 00 28 28 00 3d 34 32 80 00 28 28 00 3c 31 30 80 00 28 28 00 3f 32 34 80 00 28 28 00 3e 31 32 80 00 28 28 00 39 30 31 80 00 28 28 00 38 32 32 80
-ERROR: bad magic
+read as header: magic=00282800 xsiz=2150643515 ysiz=2631680
+headless 1024 failed at column 1564 offset 12624/8707312
+headless 512 failed at column 1564 offset 12624/8707312
+headless 256 failed at column 1564 offset 12624/8707312
+headless 128 failed at column 1564 offset 12624/8707312
+ERROR: could not parse this file with any known variant

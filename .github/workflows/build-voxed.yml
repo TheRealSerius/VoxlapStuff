@@ -1,0 +1,40 @@
+name: Build Voxed
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Compile Voxed (32-bit, MASM)
+        shell: cmd
+        run: |
+          if exist "C:\Program Files\Microsoft Visual Studio\2022\Enterprise\Common7\Tools\VsDevCmd.bat" (
+            call "C:\Program Files\Microsoft Visual Studio\2022\Enterprise\Common7\Tools\VsDevCmd.bat" -arch=x86 -host_arch=x64
+          ) else (
+            call "C:\Program Files\Microsoft Visual Studio\17\Common7\Tools\VsDevCmd.bat" -arch=x86 -host_arch=x64
+          )
+          cl /c /J /TP /Ox /Ob2 /EHsc /MD voxlap5.c
+          if errorlevel 1 exit /b 1
+          cl /c /J /TP /Ox /Ob2 /EHsc /MD kplib.c
+          if errorlevel 1 exit /b 1
+          cl /c /J /TP /Ox /Ob2 /EHsc /MD /DNOSOUND winmain.cpp
+          if errorlevel 1 exit /b 1
+          cl /c /J /TP /Ox /Ob2 /EHsc /MD voxed.c
+          if errorlevel 1 exit /b 1
+          ml /c /coff v5.asm
+          if errorlevel 1 exit /b 1
+          link /OUT:voxed.exe voxed.obj voxlap5.obj v5.obj kplib.obj winmain.obj ddraw.lib dinput.lib dxguid.lib user32.lib gdi32.lib comdlg32.lib
+          if errorlevel 1 exit /b 1
+
+      - name: Upload Voxed.exe
+        uses: actions/upload-artifact@v4
+        with:
+          name: voxed
+          path: voxed.exe

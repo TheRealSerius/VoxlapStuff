@@ -2,6 +2,7 @@
 
 Everything ships in a single archive: `Voxed_Modern_v1.1.zip`.
 Extract it anywhere and you are ready to edit maps.
+The 2048 map ships uncompressed inside the archive (no nested zip).
 
 ## Highlights
 

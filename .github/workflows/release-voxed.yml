@@ -1,0 +1,95 @@
+name: Release Voxed
+
+on:
+  push:
+    branches: [main]
+    paths: ['RELEASE.md']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Read release title
+        id: rel
+        shell: pwsh
+        run: |
+          $first = (Get-Content RELEASE.md -TotalCount 1)
+          if ($first -notmatch '^#\s*(.+)$') { throw 'RELEASE.md must start with a "# Title" line' }
+          "title=$($Matches[1])" >> $env:GITHUB_OUTPUT
+
+      - name: Setup MSVC x86 environment
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x86
+
+      - name: Compile Voxed (32-bit, MSVC + UASM)
+        shell: cmd
+        run: |
+          set LOG=%GITHUB_WORKSPACE%\build.log
+          echo === environment === >> "%LOG%"
+          where cl >> "%LOG%" 2>&1
+          where ml >> "%LOG%" 2>&1
+          cl /c /J /TP /permissive /Ox /Ob2 /EHsc /MD voxlap5.c >> "%LOG%" 2>&1
+          if errorlevel 1 exit /b 1
+          cl /c /J /TP /permissive /Ox /Ob2 /EHsc /MD kplib.c >> "%LOG%" 2>&1
+          if errorlevel 1 exit /b 1
+          cl /c /J /TP /permissive /Ox /Ob2 /EHsc /MD /DNOSOUND winmain.cpp >> "%LOG%" 2>&1
+          if errorlevel 1 exit /b 1
+          cl /c /J /TP /permissive /Ox /Ob2 /EHsc /MD voxed.c >> "%LOG%" 2>&1
+          if errorlevel 1 exit /b 1
+          curl -L -o uasm.zip https://github.com/Terraspace/UASM/releases/download/v2.63/uasm263_x86.zip >> "%LOG%" 2>&1
+          if errorlevel 1 exit /b 1
+          mkdir uasm
+          tar -xf uasm.zip -C uasm >> "%LOG%" 2>&1
+          "%GITHUB_WORKSPACE%\uasm\uasm32.exe" -coff v5.asm >> "%LOG%" 2>&1
+          if errorlevel 1 exit /b 1
+          echo LIBRARY dinput.dll> dinput.def
+          echo EXPORTS>> dinput.def
+          echo DirectInputCreateA>> dinput.def
+          echo DirectInputCreateW>> dinput.def
+          lib /def:dinput.def /machine:x86 /out:dinput.lib >> "%LOG%" 2>&1
+          if errorlevel 1 exit /b 1
+          link /SAFESEH:NO /OUT:voxed.exe voxed.obj voxlap5.obj v5.obj kplib.obj winmain.obj ddraw.lib dxguid.lib user32.lib gdi32.lib comdlg32.lib >> "%LOG%" 2>&1
+          if errorlevel 1 exit /b 1
+          echo BUILD OK>> "%LOG%"
+
+      - name: Upload build log on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-log
+          path: build.log
+
+      - name: Package the 2048 map
+        shell: pwsh
+        run: |
+          if (Test-Path 'Maps/Ghost_Town_2048.zip') {
+            Expand-Archive -Path 'Maps/Ghost_Town_2048.zip' -DestinationPath 'mapout' -Force
+            $vxl = Get-ChildItem mapout -Recurse -Filter *.vxl | Select-Object -First 1
+            if ($vxl) { Copy-Item $vxl.FullName 'Ghost_Town_2048.vxl' } else { Copy-Item 'Maps/Ghost_Town_2048.zip' 'Ghost_Town_2048.zip' }
+          } elseif (Test-Path 'Maps/Ghost_Town_2048.vxl') {
+            Copy-Item 'Maps/Ghost_Town_2048.vxl' 'Ghost_Town_2048.vxl'
+          } else { throw '2048 map not found in the repository' }
+
+      - name: Create GitHub release
+        uses: softprops/action-gh-release@v1
+        with:
+          tag_name: v1.0
+          name: ${{ steps.rel.outputs.title }}
+          body_path: RELEASE.md
+          files: |
+            voxed.exe
+            voxdata.zip
+            README.md
+            Ghost_Town_2048.*
+            Maps/Ghost_Town.vxl
+            Maps/Ghost_Town.txt
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

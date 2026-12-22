@@ -2524,18 +2524,19 @@ static void MODERNinject (long dst, long held)
 
 //MODERN: auto-repeat for held mouse buttons: 1st action immediate, then a
 //500ms pause, then one action every 300ms (place/destroy speed fix).
+//In PAINT mode (fast): no initial pause, then one action every 150ms.
 //Blobs (Shift+click) bypass this: 1 blob per click max, no repeat.
 //Uses its own held-state tracker: the bstatus bits are consumed further
 //down the frame, so obstatus can't be trusted for edge detection.
-static long MODERNrepeat (long btn, long held) //btn: 1 = left, 2 = right
+static long MODERNrepeat (long btn, long held, long fast) //btn: 1 = left, 2 = right
 {
 	static long nxtclk[2] = {0,0}, iv[2] = {0,0}, washeld[2] = {0,0};
 	long i;
 	i = (btn == 1) ? 0 : 1;
 	if (!held) { washeld[i] = 0; return(0); }
-	if (!washeld[i]) { washeld[i] = 1; iv[i] = 500; nxtclk[i] = totclk + iv[i]; return(1); }
+	if (!washeld[i]) { washeld[i] = 1; iv[i] = fast ? 150 : 500; nxtclk[i] = totclk + iv[i]; return(1); }
 	if (totclk < nxtclk[i]) return(0);
-	iv[i] = 300; nxtclk[i] = totclk + iv[i];
+	iv[i] = fast ? 150 : 300; nxtclk[i] = totclk + iv[i];
 	return(1);
 }
 
@@ -3130,10 +3131,12 @@ void doframe ()
 			if (!colselectmode) { if (backedup >= 0) { voxrestore(); voxredraw(); } }
 			else { if ((backedup < 0) && (hind)) vx5.curcol = *hind; rgb2cub(vx5.curcol,&cmousx,&cmousy,&gbri); fcmousx = (float)cmousx; fcmousy = (float)cmousy; }
 		}
-		//A: decrease brush radius, 1 step per press (= wheel down)
-		{ static long oa = 0; if (keystatus[0x10]) { if ((!oa) && (vx5.currad > 1)) { vx5.currad--; if (backedup >= 0) { voxrestore(); voxredraw(); } sprintf(message,"Brush radius: %d",(long)vx5.currad); messagetimeout = totclk+4000; } oa = 1; } else oa = 0; keystatus[0x10] = 0; }
-		//E: increase brush radius, 1 step per press (= wheel up)
-		{ static long oe = 0; if (keystatus[0x12]) { if ((!oe) && (vx5.currad < 64)) { vx5.currad++; if (backedup >= 0) { voxrestore(); voxredraw(); } sprintf(message,"Brush radius: %d",(long)vx5.currad); messagetimeout = totclk+4000; } oe = 1; } else oe = 0; keystatus[0x12] = 0; }
+		//A: decrease brush radius (MODERN: hold = auto-repeat, 1st step immediate, 300ms pause, then every 100ms)
+		{ static long oa = 0, nclka = 0;
+		if (keystatus[0x10]) { if ((!oa) || (totclk >= nclka)) { if (vx5.currad > 1) { vx5.currad--; if (backedup >= 0) { voxrestore(); voxredraw(); } sprintf(message,"Brush radius: %d",(long)vx5.currad); messagetimeout = totclk+4000; } nclka = totclk + ((!oa) ? 300 : 100); } oa = 1; } else { oa = 0; nclka = 0; } keystatus[0x10] = 0; }
+		//E: increase brush radius (MODERN: hold = auto-repeat, 1st step immediate, 300ms pause, then every 100ms)
+		{ static long oe = 0, nclke = 0;
+		if (keystatus[0x12]) { if ((!oe) || (totclk >= nclke)) { if (vx5.currad < 64) { vx5.currad++; if (backedup >= 0) { voxrestore(); voxredraw(); } sprintf(message,"Brush radius: %d",(long)vx5.currad); messagetimeout = totclk+4000; } nclke = totclk + ((!oe) ? 300 : 100); } oe = 1; } else { oe = 0; nclke = 0; } keystatus[0x12] = 0; }
 		//F: insert .KV6/.KVX/.VOX file (flash functionality removed)
 		if (keystatus[0x21]) { keystatus[0x21] = 0; keystatus[0x16] = 1; }
 		//C: select .PNG texture file (old V function)
@@ -4533,7 +4536,7 @@ void doframe ()
 				lblob = 1;
 			}
 			else lblob = 0;
-			if ((!(keystatus[0x2a])) && (MODERNrepeat(1,(bstatus&1) != 0)))
+			if ((!(keystatus[0x2a])) && (MODERNrepeat(1,(bstatus&1) != 0,(paintmode != 0))))
 			{
 				if (paintmode) { if (hind) { voxdontrestore(); voxundosnap(hit.x-1,hit.y-1,hit.x+2,hit.y+2); *hind = vx5.curcol; } } //paint color (MODERN: undoable)
 				else MODERNplace(); //place block next to aimed surface
@@ -4554,7 +4557,7 @@ void doframe ()
 				rblob = 1;
 			}
 			else rblob = 0;
-			if ((!(keystatus[0x2a])) && (MODERNrepeat(2,(bstatus&2) != 0)))
+			if ((!(keystatus[0x2a])) && (MODERNrepeat(2,(bstatus&2) != 0,(paintmode != 0))))
 			{
 				if (paintmode) { if (hind) { vx5.curcol = *hind; if (backedup >= 0) { voxrestore(); voxredraw(); } sprintf(message,"Color lifted"); messagetimeout = totclk+4000; } } //pipette
 				else if (hind) { voxdontrestore(); voxundosnap(hit.x-1,hit.y-1,hit.x+2,hit.y+2); setcube(hit.x,hit.y,hit.z,-1); } //remove block (MODERN: undoable)

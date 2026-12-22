@@ -53,7 +53,7 @@ Keys are matched by physical position (scancodes): ZQSD on AZERTY = WASD on QWER
 |---|---|---|
 | Left click | Place a block on the aimed surface | Apply the current color |
 | Right click | Delete the aimed block | Pipette: lift the color of the aimed voxel |
-| Hold a button | Auto-repeat (immediate, then one action every 300 ms after a short delay) | Same |
+| Hold a button | Auto-repeat: immediate, then every 300 ms after a short delay (EDIT mode); no delay, every 150 ms (PAINT mode) | Same |
 | Shift + Left click | Add a sphere (blob) of the current brush radius, one per click | Paint a color sphere of the brush radius |
 | Shift + Right click | Delete that sphere | - |
 
@@ -62,7 +62,7 @@ Keys are matched by physical position (scancodes): ZQSD on AZERTY = WASD on QWER
 | Input | Action |
 |---|---|
 | Mouse wheel | Brush radius from 1 to 64 |
-| A / E | Radius -1 / +1 |
+| A / E | Radius -1 / +1 (hold to repeat) |
 
 ### Edit cursor (the 3D cursor used by the shape tools)
 

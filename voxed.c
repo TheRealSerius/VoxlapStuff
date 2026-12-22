@@ -5398,7 +5398,11 @@ long initapp (long argc, char **argv)
 		//MODERN: start on a blank map (single bottom layer with a
 		//reference grid) instead of untitled.vxl
 		loadblank(&ipos,&istr,&ihei,&ifor);
-		if (!voxedloadsxl(sxlfilnam)) initsxl();
+		//MODERN: start with an empty sprite list instead of loading
+		//vxl/default.sxl from voxdata.zip (Ken's demo scene: game skybox
+		//and demo models). Sky and sprites stay available through the
+		//save/load (Alt-F2) and sky (F5) menus.
+		initsxl();
 	}
 	fixanglemode();
 	setsideshades(0,28,8,24,12,12);

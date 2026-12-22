@@ -2497,7 +2497,21 @@ static void MODERNplace () //MODERN: place a block on the aimed surface
 	if ((hdir < 0) || (hdir > 5)) { setcube(hit.x,hit.y,hit.z,vx5.curcol); MODERNsetcurs(hit.x,hit.y,hit.z); return; }
 	nx = hit.x+modfdx[hdir]; ny = hit.y+modfdy[hdir]; nz = hit.z+modfdz[hdir];
 	if (((unsigned long)nx < VSID) && ((unsigned long)ny < VSID) && ((unsigned long)nz < MAXZDIM))
-		{ setcube(nx,ny,nz,vx5.curcol); MODERNsetcurs(nx,ny,nz); }
+	{
+		//MODERN: place a 1x1x1 solid box attached to the edit cursor, reusing
+		//the vanilla SETREC preview (the old Inser box): arrow keys + RShift/
+		//RCtrl move the far corner, growing the placed voxel into a line, a
+		//plane or a volume (the span is clamped to 1020 in doframe). The box
+		//is live: the next edit action commits it, Backspace undoes it, and
+		//\ cancels it. thit[1] is the anchor, thit[0] the moving corner.
+		thit[1].x = thit[0].x = nx;
+		thit[1].y = thit[0].y = ny;
+		thit[1].z = thit[0].z = nz;
+		tsolid = 0; tedit = 0;
+		backtag = SETREC; hind = 0;
+		MODERNsetcurs(nx,ny,nz);
+		voxredraw();
+	}
 }
 
 static void MODERNcolorblob () //MODERN: paint a color sphere (brush size), geometry unchanged
@@ -3759,12 +3773,26 @@ void doframe ()
 
 		getkparrows(&lp);
 		if (lp.x|lp.y|lp.z)
+		{
 			for(i=0;i<=tedit;i++)
 			{
 				thit[i].x += lp.x*j;
 				thit[i].y += lp.y*j;
 				thit[i].z += lp.z*j;
 			}
+			//MODERN: keep the SETREC box span inside the backup buffer.
+			//voxbackup adds a 2-voxel margin and silently refuses regions
+			//larger than MODBACSIZ; without this clamp a huge box would be
+			//drawn with no backup and no undo. 1020 keeps (span+4)^2 within
+			//the (1024+4)^2 limit even for square footprints.
+			if (backtag == SETREC)
+			{
+				if (thit[0].x < thit[1].x-1020) thit[0].x = thit[1].x-1020;
+				if (thit[0].x > thit[1].x+1020) thit[0].x = thit[1].x+1020;
+				if (thit[0].y < thit[1].y-1020) thit[0].y = thit[1].y-1020;
+				if (thit[0].y > thit[1].y+1020) thit[0].y = thit[1].y+1020;
+			}
+		}
 
 		if (keystatus[0x4a]) //KP-
 		{
@@ -5026,7 +5054,21 @@ void doframe ()
 			if ((!(keystatus[0x2a])) && (MODERNrepeat(2,(bstatus&2) != 0,(paintmode != 0))))
 			{
 				if (paintmode) { if (hind) { vx5.curcol = *hind; if (backedup >= 0) { voxrestore(); voxredraw(); } sprintf(message,"Color lifted"); messagetimeout = totclk+4000; } } //pipette
-				else if (hind) { voxdontrestore(); voxundosnap(hit.x-1,hit.y-1,hit.x+2,hit.y+2); setcube(hit.x,hit.y,hit.z,-1); } //remove block (MODERN: undoable)
+				else if (hind)
+				{
+					//MODERN: destroy the aimed voxel and attach a 1x1x1 AIR box
+					//to the edit cursor (same mechanics as placement, inverted):
+					//arrow keys + RShift/RCtrl grow the void (dig a tunnel, a
+					//basement, ...). Next edit action commits it, Backspace
+					//undoes it, \ cancels it. voxredraw -> voxbackup commits any
+					//previous preview first.
+					thit[1].x = thit[0].x = hit.x;
+					thit[1].y = thit[0].y = hit.y;
+					thit[1].z = thit[0].z = hit.z;
+					tsolid = -1; tedit = 0;
+					backtag = SETREC; hind = 0;
+					voxredraw();
+				} //remove block (MODERN: undoable, extendable void)
 			}
 			if (bstatus&2) bstatus &= ~2; //consume click
 		}
@@ -5460,3 +5502,4 @@ long initapp (long argc, char **argv)
 #if 0
 !endif
 #endif
+

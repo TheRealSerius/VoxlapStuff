@@ -44,6 +44,8 @@ The camera starts hovering above the center of the floor.
 
 Keys are matched by physical position (scancodes): ZQSD on AZERTY = WASD on QWERTY.
 
+The camera collision radius is tiny (0.25 voxel): you can fly through one-voxel-wide gaps.
+
 ### Edit / Paint modes
 
 | Input | Action |

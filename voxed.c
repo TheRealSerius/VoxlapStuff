@@ -59,7 +59,7 @@ long sxlmallocsiz = 0, sxlind[MAXSPRITES+1];
 	//sxlind: 1 more for using offsets instead of lengths
 
 	//Position variables:
-#define CLIPRAD 5
+#define CLIPRAD 0.25 //MODERN: was 5 (huge camera hitbox, could not fit through gaps); 0.25 voxel slips into 1-voxel interstices
 dpoint3d ipos, ivel, istr, ihei, ifor;
 float vx5hx, vx5hy, vx5hz;
 
@@ -2777,7 +2777,7 @@ static long MODERNvxltox (char *filnam, char *outnam)
 	unsigned char *buf, *d, *colbuf;
 	long *coloff;
 	long buflen, sx, sy, i, j, k, x, y, z, zz, pos, zend, link, z0, z1, noz, xtr, ezs;
-	long maxz, zsiz, palcnt, q, r6, g6, b6, bestd, bi, lastidx;
+	long maxz, zsiz, palcnt, q, r6, g6, b6, bestd, bi, lastidx, lastz1;
 	static long palhash[1<<18];      //quantized color -> palette index+1
 	static long palr6[256], palg6[256], palb6[256];
 
@@ -2868,11 +2868,11 @@ static long MODERNvxltox (char *filnam, char *outnam)
 	for(x=0;x<sx;x++) for(y=0;y<sy;y++)
 	{
 		memset(colbuf,255,zsiz);
-		lastidx = 0;
+		lastidx = 0; lastz1 = -1;
 		pos = coloff[y*sx+x]; zend = coloff[y*sx+x+1];
 		while (pos < zend)
 		{
-			link = d[pos]; z0 = d[pos+1]; z1 = d[pos+2]; zz = z1-z0+1;
+			link = d[pos]; z0 = d[pos+1]; z1 = d[pos+2]; zz = z1-z0+1; lastz1 = z1;
 			for(z=z0;z<=z1;z++) //core
 			{
 				if (z >= zsiz) break;
@@ -2896,6 +2896,8 @@ static long MODERNvxltox (char *filnam, char *outnam)
 			}
 			pos += (link ? link*4 : zz*4+4);
 		}
+		if (lastz1 >= 0) //MODERN: VXL semantics: below the last slab the column is implicitly solid
+			for(z=lastz1+1;z<zsiz;z++) colbuf[z] = (unsigned char)lastidx; //fill with the last exposed color
 		fwrite(colbuf,zsiz,1,fil);
 	}
 	for(i=0;i<palcnt;i++) { fputc((int)palr6[i],fil); fputc((int)palg6[i],fil); fputc((int)palb6[i],fil); }

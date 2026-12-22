@@ -5339,6 +5339,14 @@ long initapp (long argc, char **argv)
 	}
 	initrgbcolselect();
 
+	//MODERN: raise the default view distance for 2048x2048 maps. The
+	//original default (256, a 1996 software-rendering limit) hid most of
+	//the map in fog. 3072 exceeds the map diagonal (~2896), so the whole
+	//map is visible; it is also the editor's maximum. Far geometry uses
+	//full detail (mips stay off: they would blur distant voxels and slow
+	//down edits); F10 still toggles them if a scene gets too slow.
+	vx5.maxscandist = 3072;
+
 	vx5.fallcheck = 0; //Voxed doesn't need this!
 
 	kzaddstack("voxdata.zip");

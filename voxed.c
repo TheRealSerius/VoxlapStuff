@@ -2743,13 +2743,8 @@ static long MODERNvxltokv6 (char *filnam, char *outnam)
 static long MODERNvxsx = 0, MODERNvxsy = 0; //dims of the last converted map
 static long MODERNvxsz = 0; //height of the last converted map
 
-	//MODERN: paste mode (F on a .VXL). The converted model is attached to
-	//the aim point as a preview sprite: drag it with the mouse, then Enter
-	//stamps it into the map as classic voxels, or Delete cancels. With the
-	//identity basis (s=x, h=y, f=z) the sprite overlays exactly where
-	//setkvx (rot 0) will stamp the .VOX file.
-static long MODERNpastmode = 0, MODERNpastspr = -1;
-static char MODERNpastvox[MAX_PATH+1], MODERNpastkv6[MAX_PATH+1];
+	//MODERN: .VOX path of the last .VXL map converted for pasting (F key)
+static char MODERNpastvox[MAX_PATH+1];
 
 	//MODERN: add an exposed color to the VOX palette, or find its index.
 	//Uses locals of MODERNvxltox(). MODERNPALGET assigns the index to "dst".
@@ -3529,49 +3524,6 @@ void doframe ()
 		//reports a key only once per physical press, so consuming it here made
 		//holding ZQSD/Space/Ctrl register a single frame (keys seemed dead).
 		//Conflicting original handlers were remapped/disabled below instead.
-		//MODERN: paste mode (F on a .VXL): Enter stamps the preview sprite into
-		//the map as classic voxels at its current position; Delete drops the
-		//preview without stamping. Stamping is axis-aligned, so a rotated
-		//model must be turned back to the grid first.
-		if (MODERNpastmode && (keystatus[0x1c]|keystatus[0xd3]))
-		{
-			i = keystatus[0xd3]; //1 = cancel
-			keystatus[0x1c] = keystatus[0xd3] = 0;
-			if (i)
-			{
-				if ((unsigned long)MODERNpastspr < (unsigned long)numsprites) deletesprite(MODERNpastspr);
-				if (curspri == MODERNpastspr) curspri = -1;
-				MODERNpastmode = 0;
-				sprintf(message,"Paste cancelled"); messagetimeout = totclk+4000;
-			}
-			else
-			{
-				f = (float)(fabs(spr[MODERNpastspr].s.x-1)+fabs(spr[MODERNpastspr].s.y)+fabs(spr[MODERNpastspr].s.z)+
-					fabs(spr[MODERNpastspr].h.x)+fabs(spr[MODERNpastspr].h.y-1)+fabs(spr[MODERNpastspr].h.z)+
-					fabs(spr[MODERNpastspr].f.x)+fabs(spr[MODERNpastspr].f.y)+fabs(spr[MODERNpastspr].f.z-1));
-				if (f > .001f)
-				{
-					sprintf(message,"Rotate the model back to the grid before stamping");
-					messagetimeout = totclk+4000;
-				}
-				else
-				{
-					ftol(spr[MODERNpastspr].p.x + .5f - (float)(MODERNvxsx&1)*.5f,&i);
-					ftol(spr[MODERNpastspr].p.y + .5f - (float)(MODERNvxsy&1)*.5f,&j);
-					ftol(spr[MODERNpastspr].p.z + .5f - (float)(MODERNvxsz&1),&k);
-					voxdontrestore();
-					voxundosnap(i-(MODERNvxsx>>1)-2, j-(MODERNvxsy>>1)-2,
-						i-(MODERNvxsx>>1)+MODERNvxsx+2, j-(MODERNvxsy>>1)+MODERNvxsy+2);
-					setkvx(MODERNpastvox,i,j,k,0,0);
-					updatevxl(); voxredraw();
-					deletesprite(MODERNpastspr);
-					if (curspri == MODERNpastspr) curspri = -1;
-					MODERNpastmode = 0;
-					sprintf(message,"Stamped %dx%dx%d model as classic voxels",(long)MODERNvxsx,(long)MODERNvxsy,(long)MODERNvxsz);
-					messagetimeout = totclk+4000;
-				}
-			}
-		}
 		//Enter: toggle edit/paint mode (edge triggered)
 		{ static long oenter = 0;
 		if (keystatus[0x1c]) { if (!oenter) { paintmode ^= 1; sprintf(message,"%s mode",paintmode?"PAINT":"EDIT"); messagetimeout = totclk+4000; } oenter = 1; } else oenter = 0;
@@ -4574,44 +4526,26 @@ void doframe ()
 					 ((tfilenam[i-2] == 'x') || (tfilenam[i-2] == 'X')) &&
 					 ((tfilenam[i-1] == 'l') || (tfilenam[i-1] == 'L')))
 				{
-					//MODERN: convert the map and attach it to the aim point as a
-					//preview sprite (1:1 scale, grid-aligned), instead of stamping it
-					//right away: drag the model with the mouse, Enter stamps it into
-					//the map as classic voxels (see the paste-mode handler below),
-					//Delete cancels. The KV6 preview overlays exactly where the .VOX
-					//will be stamped (same geometry, identity basis, bottom-center pivot).
+					//MODERN: convert the map on the fly to .VOX (setkvx reads it too,
+					//without the 256x256 KVX limit), then hand it over to the vanilla
+					//.KVX insert flow below: the model is attached to the edit cursor,
+					//arrow keys move it, KP6/7/8/9 rotate it, and placing a voxel or
+					//blob makes its position permanent. Cached as <source>.vox next to
+					//the source .vxl (delete it to force a new conversion).
 					if (MODERNvxltox(tfilenam,MODERNpastvox))
 					{
-						if (MODERNpastmode) //already pasting: drop the previous preview
-						{
-							if ((unsigned long)MODERNpastspr < (unsigned long)numsprites) deletesprite(MODERNpastspr);
-							MODERNpastmode = 0;
-						}
-						if (MODERNvxltokv6(tfilenam,MODERNpastkv6) &&
-							((curspri = insertsprite(MODERNpastkv6,"",0)) >= 0))
-						{
-							spr[curspri].s.x = 1; spr[curspri].s.y = 0; spr[curspri].s.z = 0;
-							spr[curspri].h.x = 0; spr[curspri].h.y = 1; spr[curspri].h.z = 0;
-							spr[curspri].f.x = 0; spr[curspri].f.y = 0; spr[curspri].f.z = 1;
-							spr[curspri].p.x = (float)hit.x + (float)(MODERNvxsx&1)*.5f;
-							spr[curspri].p.y = (float)hit.y + (float)(MODERNvxsy&1)*.5f;
-							spr[curspri].p.z = (float)hit.z + (float)(MODERNvxsz&1);
-							MODERNpastmode = 1; MODERNpastspr = curspri;
-							backedup = -1; backtag = SETSPR;
-							sprintf(message,"Model loaded: drag with mouse, Enter stamps, Delete cancels");
-							messagetimeout = totclk+4000;
-						}
-						else
-						{
-							voxdontrestore(); //fallback (no preview possible): stamp immediately
-							i = hit.x - (MODERNvxsx>>1); j = hit.y - (MODERNvxsy>>1);
-							voxundosnap(i-2, j-2, i+MODERNvxsx+2, j+MODERNvxsy+2);
-							setkvx(MODERNpastvox,hit.x,hit.y,hit.z,0,0);
-							updatevxl(); voxredraw();
-							sprintf(message,"Stamped %dx%d map as classic voxels",(long)MODERNvxsx,(long)MODERNvxsy);
-							messagetimeout = totclk+4000;
-						}
+						strcpy(tfilenam,MODERNpastvox);
+						trot = 0; //.VOX is stored x-outer, like the map: no axis swap
+						i = strlen(tfilenam); //fall into the .KVX branch below
+						sprintf(message,"Model attached to the edit cursor: arrows move, KP6/7/8/9 rotate");
+						messagetimeout = totclk+4000;
+					}
+					else
+					{
+						sprintf(message,"VXL conversion failed (unsupported format)");
+						messagetimeout = totclk+4000;
 						tfilenam[0] = 0; i = 0; //handled: never fall into the KV6/KVX branches below
+					}
 					}
 				}
 				if ((i > 0) && ((tfilenam[i-1] == '6') || (tfilenam[i-1] == 'A') || (tfilenam[i-1] == 'a')))

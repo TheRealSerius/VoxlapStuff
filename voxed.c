@@ -4545,8 +4545,6 @@ void doframe ()
 						sprintf(message,"VXL conversion failed (unsupported format)");
 						messagetimeout = totclk+4000;
 						tfilenam[0] = 0; i = 0; //handled: never fall into the KV6/KVX branches below
-					}
-					}
 				}
 				if ((i > 0) && ((tfilenam[i-1] == '6') || (tfilenam[i-1] == 'A') || (tfilenam[i-1] == 'a')))
 				{

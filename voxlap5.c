@@ -117,7 +117,13 @@ static long gposz, giforzsgn, gstartz0, gstartz1, gixyi[2];
 static char *gstartv;
 
 long backtag, backedup = -1, bacx0, bacy0, bacx1, bacy1;
-char *bacsptr[262144];
+//MODERN: backup buffers sized to paste whole maps: region size plus the
+//2-voxel margin voxbackup/voxundosnap add, up to 1024x1024. The old
+//262144 (512x512) limit silently refused 512x512 pastes: with the margin
+//the region is 516x516, so voxbackup returned early and the edit-follow
+//mode never activated for pasted maps.
+#define MODBACSIZ ((1024+4)*(1024+4))
+char *bacsptr[MODBACSIZ];
 
 	//MODERN: multi-level undo ring. When a committed edit overwrites the single
 	//live backup slot, the old backup is moved here instead of being freed.
@@ -126,7 +132,7 @@ char *bacsptr[262144];
 static long mundnum = 0, mundhead = 0;
 static long mundx0[MODUNDDEPTH], mundy0[MODUNDDEPTH];
 static long mundx1[MODUNDDEPTH], mundy1[MODUNDDEPTH];
-static char *mundptr[MODUNDDEPTH][262144];
+static char *mundptr[MODUNDDEPTH][MODBACSIZ];
 long voxundopop (); void voxundosnap (long, long, long, long); void voxundoclear ();
 
 	//Flash variables
@@ -5836,7 +5842,7 @@ void voxbackup (long x0, long y0, long x1, long y1, long tag)
 
 	x0 = max(x0-2,0); y0 = max(y0-2,0);
 	x1 = min(x1+2,VSID); y1 = min(y1+2,VSID);
-	if ((x1-x0)*(y1-y0) > 262144) return;
+	if ((x1-x0)*(y1-y0) > MODBACSIZ) return; //MODERN: was 262144; see MODBACSIZ
 
 	bacx0 = x0; bacy0 = y0; bacx1 = x1; bacy1 = y1; backtag = tag;
 
@@ -5917,7 +5923,7 @@ void voxundosnap (long x0, long y0, long x1, long y1)
 
 	x0 = max(x0-2,0); y0 = max(y0-2,0);
 	x1 = min(x1+2,VSID); y1 = min(y1+2,VSID);
-	if ((x1-x0)*(y1-y0) > 262144) return;
+	if ((x1-x0)*(y1-y0) > MODBACSIZ) return; //MODERN: was 262144; see MODBACSIZ
 
 	slot = mundhead;
 	if (mundnum == MODUNDDEPTH)

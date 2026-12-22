@@ -51,9 +51,9 @@ Keys are matched by physical position (scancodes): ZQSD on AZERTY = WASD on QWER
 
 | Input | EDIT mode | PAINT mode |
 |---|---|---|
-| Left click | Place a block on the aimed surface | Apply the current color |
+| Left click | Place a block on the aimed surface (the edit cursor follows the new block, like the original editor) | Apply the current color |
 | Right click | Delete the aimed block | Pipette: lift the color of the aimed voxel |
-| Hold a button | Auto-repeat: immediate, then every 300 ms after a short delay (EDIT mode); no delay, every 150 ms (PAINT mode) | Same |
+| Hold a button | Auto-repeat: immediate, then every 150 ms after a short delay (EDIT mode); no delay, every 150 ms (PAINT mode) | Same |
 | Shift + Left click | Add a sphere (blob) of the current brush radius, one per click | Paint a color sphere of the brush radius |
 | Shift + Right click | Delete that sphere | - |
 
@@ -93,12 +93,22 @@ map is loaded.
 | Tab | Lift the color under the crosshair |
 | X | Paint color permanently |
 | G | Color selector |
-| F | Insert a .KV6/.KVX/.VOX model |
+| F | Insert a .KV6/.KVX/.VOX model, or a .VXL map (512x512 Ace of Spades maps are converted to a movable, mirrorable sprite on the fly) |
 | C | Select a .PNG texture |
 | V | Project-paint the selected .PNG |
 | K / Shift+K | Insert / delete ellipsoid |
 | M / Shift+M | Insert / delete 3D convex hull |
 | F11 | Debug overlay (keyboard / movement diagnosis) |
+
+### Inserting a .VXL map as a model (F)
+
+Press F and pick a .VXL file: small maps (up to 1024x1024, e.g. Ace of
+Spades 512x512 levels) are converted on the fly into a sprite, like .KV6
+models. The sprite can then be moved with the arrow keys / PgUp / PgDn,
+rotated with , and ., mirrored with KP. and dragged with the mouse.
+The converted model is cached as a .kv6 file next to the source .vxl:
+delete it to force a new conversion. Large 2048x2048 maps are not
+supported as sprites (use the tiled conversion instead).
 
 The complete original key reference is in `voxedhlp.txt` (shipped with the source
 repository).

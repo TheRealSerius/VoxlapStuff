@@ -2473,6 +2473,29 @@ void uninitapp ()
 }
 
 //----------------------- MODERN BINDINGS helpers -----------------------
+//MODERN: activate/place the edit cursor on a voxel (vanilla behavior:
+//adding geometry moves the floating edit cursor onto the new block)
+static void MODERNsetcurs (long cx, long cy, long cz)
+{
+	if (editcurs == -1) { editcurs = numcurs; lastcurs = numcurs; }
+	if (numcurs+(editcurs==numcurs) <= 3)
+	{
+		curs[editcurs].x = (float)cx+.5;
+		curs[editcurs].y = (float)cy+.5;
+		curs[editcurs].z = (float)cz+.5;
+		if (editcurs == numcurs)
+		{
+			numcurs++;
+			if (!iscursgood(1.0))
+			{
+				if (numcurs == 2) curs[editcurs].z -= 2e-6; //Push new curs up if too close
+				else if (numcurs == 3) numcurs--; //cancel insert
+			}
+		}
+		vx5.curhei = 0;
+	}
+}
+
 static void MODERNplace () //MODERN: place a block on the aimed surface
 {
 	static const long modfdx[6] = {-1,1,0,0,0,0};
@@ -2482,10 +2505,10 @@ static void MODERNplace () //MODERN: place a block on the aimed surface
 	if (!hind) return;
 	voxdontrestore();
 	voxundosnap(hit.x-1,hit.y-1,hit.x+2,hit.y+2); //MODERN: undoable
-	if ((hdir < 0) || (hdir > 5)) { setcube(hit.x,hit.y,hit.z,vx5.curcol); return; }
+	if ((hdir < 0) || (hdir > 5)) { setcube(hit.x,hit.y,hit.z,vx5.curcol); MODERNsetcurs(hit.x,hit.y,hit.z); return; }
 	nx = hit.x+modfdx[hdir]; ny = hit.y+modfdy[hdir]; nz = hit.z+modfdz[hdir];
 	if (((unsigned long)nx < VSID) && ((unsigned long)ny < VSID) && ((unsigned long)nz < MAXZDIM))
-		setcube(nx,ny,nz,vx5.curcol);
+		{ setcube(nx,ny,nz,vx5.curcol); MODERNsetcurs(nx,ny,nz); }
 }
 
 static void MODERNcolorblob () //MODERN: paint a color sphere (brush size), geometry unchanged
@@ -2513,6 +2536,209 @@ static void MODERNcolorblob () //MODERN: paint a color sphere (brush size), geom
 	}
 }
 
+//----------------------- MODERN: VXL map -> KV6 sprite ---------------------
+//Lets you insert a small .VXL map (typically a 512x512 Ace of Spades
+//level) as a sprite, exactly like a .KV6 file: it can then be moved,
+//rotated (, and .), mirrored (KP.) and dragged with the mouse. The map
+//is converted on the fly (usually well under a second); the result is
+//cached as <source>.kv6 next to the .vxl so re-inserting is instant
+//(delete the .kv6 to force a new conversion). Supported formats: Ken
+//slab columns with the 12-byte header (magic + xsiz + ysiz), with or
+//without the 96-byte camera block, and headerless files whose size is
+//found by structural validation (ported from tools/vxl_tile.py).
+
+static long MODERNvxlwalk (unsigned char *d, long dlen, long numcols, long *coloff)
+{ //Ken slab column walker with structural validation; fills coloff[0..numcols]
+	long pos = 0, i, prevz1, guard, link, z0, z1;
+	for(i=0;i<numcols;i++)
+	{
+		coloff[i] = pos;
+		prevz1 = -1; guard = 0;
+		while (1)
+		{
+			if ((++guard > 1024) || (pos+4 > dlen)) return(0);
+			link = d[pos]; z0 = d[pos+1]; z1 = d[pos+2];
+			if ((z1 < z0-1) || (z1 > 255)) return(0);
+			if (z0 <= prevz1) return(0);
+			if (link == 0) { pos += (z1-z0+2)*4; break; } //last slab (may be a 4-byte marker)
+			if ((link < 2) || (link < z1-z0+2) || (link > 257-z0)) return(0);
+			pos += link*4; prevz1 = z1;
+		}
+		if (pos > dlen) return(0);
+	}
+	coloff[numcols] = pos;
+	return(pos == dlen);
+}
+
+static long MODERNvxsolid (unsigned char *d, long *coloff, long sx, long sy, long x, long y, long z)
+{ //Solid test on the parsed VXL (0 = air, 1 = solid). Out of bounds = air,
+	//so the sprite's sides and bottom are closed. Mirrors expandstack().
+	long pos, zend, link, z0, z1;
+	if (((unsigned long)x >= (unsigned long)sx) || ((unsigned long)y >= (unsigned long)sy) || ((unsigned long)z >= (unsigned long)MAXZDIM)) return(0);
+	pos = coloff[y*sx+x]; zend = coloff[y*sx+x+1];
+	while (pos < zend)
+	{
+		link = d[pos]; z0 = d[pos+1]; z1 = d[pos+2];
+		if (z < z0) return(0);        //air above this slab
+		if (z <= z1) return(1);       //exposed core of the slab
+		if (link == 0) return(1);     //last slab: solid all the way down
+		pos += link*4;                 //solid interior down to the next
+		if (z < d[pos+3]) return(1);   //  slab's "oz" byte, then an air
+		if (z < d[pos+1]) return(0);   //  pocket (cave/overhang) up to its z0
+	}
+	return(0);
+}
+
+	//MODERN: add one voxel to the KV6 under construction (vis from the 6
+	//neighbors; dir = quantized dominant normal for lighting, cached per
+	//vis pattern). Uses locals of MODERNvxltokv6().
+#define MODERNADDVX(vcol) \
+{ \
+	vis = 0; \
+	if (!MODERNvxsolid(d,coloff,sx,sy,x-1,y,z)) vis |= 1; \
+	if (!MODERNvxsolid(d,coloff,sx,sy,x+1,y,z)) vis |= 2; \
+	if (!MODERNvxsolid(d,coloff,sx,sy,x,y-1,z)) vis |= 4; \
+	if (!MODERNvxsolid(d,coloff,sx,sy,x,y+1,z)) vis |= 8; \
+	if (!MODERNvxsolid(d,coloff,sx,sy,x,y,z-1)) vis |= 16; \
+	if (!MODERNvxsolid(d,coloff,sx,sy,x,y,z+1)) vis |= 32; \
+	if (!vis) vis = 16; \
+	if (dirforvis[vis] < 0) \
+	{ \
+		fnx = (float)(((vis&2)?1:0) - ((vis&1)?1:0)); \
+		fny = (float)(((vis&8)?1:0) - ((vis&4)?1:0)); \
+		fnz = (float)(((vis&32)?1:0) - ((vis&16)?1:0)); \
+		ft = fnx*fnx+fny*fny+fnz*fnz; if (ft <= 0) { fnx = 0; fny = 0; fnz = -1; ft = 1; } \
+		ft = 1.0f/sqrt(ft); fnx *= ft; fny *= ft; fnz *= ft; \
+		ft = -2; mi = 0; \
+		for(mj=0;mj<255;mj++) { fd = univec[mj].x*fnx + univec[mj].y*fny + univec[mj].z*fnz; if (fd > ft) { ft = fd; mi = mj; } } \
+		dirforvis[vis] = mi; \
+	} \
+	voxptr[n].col = (vcol); voxptr[n].z = (unsigned short)z; \
+	voxptr[n].vis = (char)vis; voxptr[n].dir = (char)dirforvis[vis]; \
+	n++; \
+}
+
+static long MODERNvxltokv6 (char *filnam, char *outnam)
+{
+	FILE *fil;
+	unsigned char *buf, *d;
+	long *coloff;
+	long buflen, dlen, sx, sy, i, j, k, mi, mj, x, y, z, zz, pos, zend, link, z0, z1, noz, xtr, ezs;
+	long numvoxs, maxz, zsiz, n, ox, oy, vis;
+	float fnx, fny, fnz, ft, fd;
+	kv6data *kv;
+	kv6voxtype *voxptr;
+	static long dirforvis[64], dirvisinit = 0;
+	extern point3d univec[256]; //MODERN: dir quantization table (voxlap5.c)
+
+	outnam[0] = 0;
+	if (!dirvisinit) { for(i=0;i<64;i++) dirforvis[i] = -1; dirvisinit = 1; }
+
+		//Output = <source>.kv6 next to the .vxl; reuse it if already converted
+	strcpy(outnam,filnam); j = strlen(outnam);
+	i = j; while ((i > 0) && (outnam[i-1] != '.') && (outnam[i-1] != '\\') && (outnam[i-1] != '/')) i--;
+	if ((i > 0) && (outnam[i-1] == '.')) outnam[i-1] = 0;
+	strcat(outnam,".kv6");
+	if (fil = fopen(outnam,"rb")) { fclose(fil); return(1); }
+
+		//Read the whole source file
+	if (!(fil = fopen(filnam,"rb"))) return(0);
+	fseek(fil,0,SEEK_END); buflen = ftell(fil); fseek(fil,0,SEEK_SET);
+	if ((buflen < 8) || !(buf = (unsigned char *)malloc(buflen))) { fclose(fil); return(0); }
+	if (fread(buf,1,buflen,fil) != (unsigned long)buflen) { free(buf); fclose(fil); return(0); }
+	fclose(fil);
+	if (!(coloff = (long *)malloc((1024*1024+1)*sizeof(long)))) { free(buf); return(0); }
+
+		//Detect layout: magic+xsiz+ysiz (with 96-byte camera or not), else
+		//headerless with dimension found by structural validation
+	sx = sy = 0; d = 0; dlen = 0;
+	if ((buf[0] == 0x00) && (buf[1] == 0x20) && (buf[2] == 0x07) && (buf[3] == 0x09))
+	{
+		i = *(long *)&buf[4]; j = *(long *)&buf[8];
+		if ((i > 0) && (j > 0) && (i <= 1024) && (j <= 1024))
+		{
+			if (MODERNvxlwalk(&buf[108],buflen-108,i*j,coloff)) { sx = i; sy = j; d = &buf[108]; dlen = buflen-108; }
+			else if (MODERNvxlwalk(&buf[12],buflen-12,i*j,coloff)) { sx = i; sy = j; d = &buf[12]; dlen = buflen-12; }
+		}
+	}
+	if (!d)
+	{
+		for(k=1024;k>=128;k=(k>>1)) //1024, 512, 256, 128
+		{
+			if (buflen < k*k*4) continue;
+			if (MODERNvxlwalk(buf,buflen,k*k,coloff)) { sx = sy = k; d = buf; dlen = buflen; break; }
+		}
+	}
+	if (!d) { free(coloff); free(buf); return(0); }
+
+		//Count exposed voxels and find the top of the geometry
+	numvoxs = 0; maxz = 1;
+	for(i=0;i<sx*sy;i++)
+	{
+		pos = coloff[i]; zend = coloff[i+1];
+		while (pos < zend)
+		{
+			link = d[pos]; z0 = d[pos+1]; z1 = d[pos+2];
+			numvoxs += (link ? link-1 : z1-z0+1);
+			if (z1 > maxz) maxz = z1;
+			if (link) { noz = d[pos+link*4+3]; if (noz > maxz) maxz = noz; }
+			pos += (link ? link*4 : (z1-z0+2)*4);
+		}
+	}
+	zsiz = maxz+1; if (zsiz > MAXZDIM) zsiz = MAXZDIM;
+	if ((numvoxs <= 0) || (numvoxs > 8000000)) { free(coloff); free(buf); return(0); } //too dense for a sprite
+
+		//Build the KV6 in memory (voxels sorted by x, then y, then z)
+	j = sizeof(kv6data) + numvoxs*sizeof(kv6voxtype) + sx*4 + sx*sy*2;
+	if (!(kv = (kv6data *)malloc(j))) { free(coloff); free(buf); return(0); }
+	kv->leng = j;
+	kv->xsiz = sx; kv->ysiz = sy; kv->zsiz = zsiz;
+	kv->xpiv = (float)sx*.5f; kv->ypiv = (float)sy*.5f; kv->zpiv = (float)zsiz; //pivot at bottom center
+	kv->numvoxs = numvoxs; kv->namoff = 0; kv->lowermip = 0;
+	kv->vox = (kv6voxtype *)((long)kv+sizeof(kv6data));
+	kv->xlen = (unsigned long *)((long)kv->vox+numvoxs*sizeof(kv6voxtype));
+	kv->ylen = (unsigned short *)((long)kv->xlen+sx*4);
+
+	voxptr = kv->vox; n = 0;
+	for(x=0;x<sx;x++)
+	{
+		ox = n;
+		for(y=0;y<sy;y++)
+		{
+			oy = n;
+			i = y*sx+x; pos = coloff[i]; zend = coloff[i+1];
+			while (pos < zend)
+			{
+				link = d[pos]; z0 = d[pos+1]; z1 = d[pos+2]; zz = z1-z0+1;
+				noz = (link ? d[pos+link*4+3] : -1);
+				xtr = (link ? link-1-zz : 0);
+				for(z=z0;z<=z1;z++) //core: exposed colors z0..z1
+				{
+					if (z >= zsiz) break;
+					MODERNADDVX(*(long *)&d[pos+4+(z-z0)*4])
+				}
+				if ((link) && (xtr > 0)) //extras: exposed colors at the bottom of the solid run below
+				{
+					ezs = noz-xtr; if (ezs < z1+1) ezs = z1+1;
+					for(z=ezs;z<noz;z++)
+					{
+						if (z >= zsiz) break;
+						MODERNADDVX(*(long *)&d[pos+4+zz*4+(z-ezs)*4])
+					}
+				}
+				pos += (link ? link*4 : zz*4+4);
+			}
+			kv->ylen[x*sy+y] = (unsigned short)(n-oy);
+		}
+		kv->xlen[x] = n-ox;
+	}
+	kv->numvoxs = n;
+
+	savekv6(outnam,kv);
+	free(kv); free(coloff); free(buf);
+	return(1);
+}
+
 //MODERN: Emulate DirectInput press/hold/release for injected keys. DirectInput
 //only reports an event on a real press/release, so a raw injected value stayed
 //stuck forever (cursor/inserted objects drifting to map corners).
@@ -2523,7 +2749,7 @@ static void MODERNinject (long dst, long held)
 }
 
 //MODERN: auto-repeat for held mouse buttons: 1st action immediate, then a
-//500ms pause, then one action every 300ms (place/destroy speed fix).
+//500ms pause, then one action every 150ms (place/destroy speed fix).
 //In PAINT mode (fast): no initial pause, then one action every 150ms.
 //Blobs (Shift+click) bypass this: 1 blob per click max, no repeat.
 //Uses its own held-state tracker: the bstatus bits are consumed further
@@ -2536,7 +2762,7 @@ static long MODERNrepeat (long btn, long held, long fast) //btn: 1 = left, 2 = r
 	if (!held) { washeld[i] = 0; return(0); }
 	if (!washeld[i]) { washeld[i] = 1; iv[i] = fast ? 150 : 500; nxtclk[i] = totclk + iv[i]; return(1); }
 	if (totclk < nxtclk[i]) return(0);
-	iv[i] = fast ? 150 : 300; nxtclk[i] = totclk + iv[i];
+	iv[i] = 150; nxtclk[i] = totclk + iv[i]; //EDIT follow-up delay halved to 150ms
 	return(1);
 }
 
@@ -4090,10 +4316,27 @@ void doframe ()
 		{
 			hind = 0;
 			//if (v = (char *)fileselect("*.KFA;*.KV6;*.KVX;*.VOX"))
-			ddflip2gdi(); if (v = (char *)loadfileselect("Insert voxel object...","KFA, KV6, KVX, VOX\0*.kfa;*.kv6;*.kvx;*.vox\0All files (*.*)\0*.*\0\0","KV6"))
+			ddflip2gdi(); if (v = (char *)loadfileselect("Insert voxel object...","KFA, KV6, KVX, VXL, VOX\0*.kfa;*.kv6;*.kvx;*.vxl;*.vox\0All files (*.*)\0*.*\0\0","KV6"))
 			{
 				strcpy(tfilenam,(char *)v);
 				i = strlen(tfilenam);
+				//MODERN: .VXL maps (e.g. 512x512 Ace of Spades levels) are
+				//converted on the fly into a .KV6 sprite (cached next to
+				//the source file), then inserted like any .KV6
+				if ((i >= 4) && (tfilenam[i-4] == '.') &&
+					 ((tfilenam[i-3] == 'v') || (tfilenam[i-3] == 'V')) &&
+					 ((tfilenam[i-2] == 'x') || (tfilenam[i-2] == 'X')) &&
+					 ((tfilenam[i-1] == 'l') || (tfilenam[i-1] == 'L')))
+				{
+					if (MODERNvxltokv6(tfilenam,snotbuf))
+						{ strcpy(tfilenam,snotbuf); i = strlen(tfilenam); }
+					else
+					{
+						sprintf(message,"VXL conversion failed (unsupported format)");
+						messagetimeout = totclk+4000;
+						tfilenam[0] = 0; i = 0;
+					}
+				}
 				if ((i > 0) && ((tfilenam[i-1] == '6') || (tfilenam[i-1] == 'A') || (tfilenam[i-1] == 'a')))
 				{
 					thit[0] = hit;
@@ -4531,7 +4774,7 @@ void doframe ()
 				if ((!lblob) && (hind)) //1 blob per click, never repeated
 				{
 					if (paintmode) MODERNcolorblob(); //paint: color brush with adjustable radius (wheel)
-					else { hind = 0; thit[0] = hit; tsolid = 0; backtag = SETSPH; voxredraw(); } //edit: add blob
+					else { hind = 0; thit[0] = hit; tsolid = 0; backtag = SETSPH; voxredraw(); MODERNsetcurs(hit.x,hit.y,hit.z); } //edit: add blob (cursor at blob center)
 				}
 				lblob = 1;
 			}

@@ -8001,35 +8001,44 @@ void setkvx (const char *filename, long ox, long oy, long oz, long rot, long bak
 	long d[3], k[9], x0, y0, z0, x1, y1, z1;
 	char ch, typ;
 	FILE *fp;
+	unsigned char *kbuf; long kbuflen, kpos;
 
 	typ = filename[strlen(filename)-3]; if (typ == 'k') typ = 'K';
 
+		//MODERN: load the whole file into memory. While a KVX/VOX is attached
+		//to the edit cursor, setkvx is re-run on every cursor move/rotation;
+		//per-voxel fgetc made 512x512 pasted maps crawl. One bulk read
+		//instead (file layout and read order are unchanged).
 	if (!(fp = fopen(filename,"rb"))) return;
+	fseek(fp,0,SEEK_END); kbuflen = ftell(fp); fseek(fp,0,SEEK_SET);
+	if ((kbuflen < 768) || (!(kbuf = (unsigned char *)malloc(kbuflen)))) { fclose(fp); return; }
+	if (fread(kbuf,1,kbuflen,fp) != (unsigned long)kbuflen) { free(kbuf); fclose(fp); return; }
+	fclose(fp);
 
-	fseek(fp,-768,SEEK_END);
+	kpos = kbuflen-768;
 	for(i=0;i<255;i++)
 	{
-		longpal[i]  = (((long)fgetc(fp))<<18);
-		longpal[i] += (((long)fgetc(fp))<<10);
-		longpal[i] += (((long)fgetc(fp))<< 2) + 0x80000000;
+		longpal[i]  = (((long)kbuf[kpos++])<<18);
+		longpal[i] += (((long)kbuf[kpos++])<<10);
+		longpal[i] += (((long)kbuf[kpos++])<< 2) + 0x80000000;
 	}
 	longpal[255] = 0x7ffffffd;
 
 	if (typ == 'K') //Load .KVX file
 	{
-		fseek(fp,4,SEEK_SET);
-		fread(&xsiz,4,1,fp);
-		fread(&ysiz,4,1,fp);
-		fread(&zsiz,4,1,fp);
-		fseek(fp,((xsiz+1)<<2)+28,SEEK_SET);
-		for(i=0;i<xsiz;i++) fread(&xyoffs[i][0],(ysiz+1)<<1,1,fp);
+		kpos = 4;
+		memcpy(&xsiz,&kbuf[kpos],4); kpos += 4;
+		memcpy(&ysiz,&kbuf[kpos],4); kpos += 4;
+		memcpy(&zsiz,&kbuf[kpos],4);
+		kpos = ((xsiz+1)<<2)+28;
+		for(i=0;i<xsiz;i++) { memcpy(&xyoffs[i][0],&kbuf[kpos],(ysiz+1)<<1); kpos += (ysiz+1)<<1; }
 	}
 	else           //Load .VOX file
 	{
-		fseek(fp,0,SEEK_SET);
-		fread(&xsiz,4,1,fp);
-		fread(&ysiz,4,1,fp);
-		fread(&zsiz,4,1,fp);
+		kpos = 0;
+		memcpy(&xsiz,&kbuf[kpos],4); kpos += 4;
+		memcpy(&ysiz,&kbuf[kpos],4); kpos += 4;
+		memcpy(&zsiz,&kbuf[kpos],4); kpos += 4;
 	}
 
 		//rot: low 3 bits for axis negating, high 6 states for axis swapping
@@ -8092,15 +8101,15 @@ void setkvx (const char *filename, long ox, long oy, long oz, long rot, long bak
 					i = xyoffs[d[0]][d[1]+1] - xyoffs[d[0]][d[1]]; if (!i) continue;
 					while (i > 0)
 					{
-						z = fgetc(fp); zleng = fgetc(fp); i -= (zleng+3);
-						vis = fgetc(fp);
+						z = kbuf[kpos++]; zleng = kbuf[kpos++]; i -= (zleng+3);
+						vis = kbuf[kpos++];
 
 						if ((oldz >= 0) && (!(vis&16)))
 							for(;oldz<z;oldz++)
 								templongbuf[(oldz^k[7])+k[8]] = vx5.curcol;
 
 						for(;zleng>0;zleng--,z++)
-							templongbuf[(z^k[7])+k[8]] = longpal[fgetc(fp)];
+							templongbuf[(z^k[7])+k[8]] = longpal[kbuf[kpos++]];
 						oldz = z;
 					}
 				}
@@ -8108,7 +8117,7 @@ void setkvx (const char *filename, long ox, long oy, long oz, long rot, long bak
 				{
 					for(z=0;z<zsiz;z++)
 					{
-						i = fgetc(fp);
+						i = kbuf[kpos++];
 						if (i != 255) templongbuf[(z^k[7])+k[8]] = longpal[i]; //MODERN: 255 = air (scum's air marker is -1; longpal[255] is a solid color. The slow path already skipped 255)
 					}
 				}
@@ -8124,8 +8133,8 @@ void setkvx (const char *filename, long ox, long oy, long oz, long rot, long bak
 					i = xyoffs[d[0]][d[1]+1] - xyoffs[d[0]][d[1]]; if (!i) continue;
 					while (i > 0)
 					{
-						z = fgetc(fp); zleng = fgetc(fp); i -= (zleng+3);
-						vis = fgetc(fp);
+						z = kbuf[kpos++]; zleng = kbuf[kpos++]; i -= (zleng+3);
+						vis = kbuf[kpos++];
 
 						if ((oldz >= 0) && (!(vis&16)))
 							for(;oldz<z;oldz++)
@@ -8136,7 +8145,7 @@ void setkvx (const char *filename, long ox, long oy, long oz, long rot, long bak
 
 						for(;zleng>0;zleng--,z++)
 						{
-							ch = fgetc(fp);
+							ch = kbuf[kpos++];
 							d[2] = z;
 							setcube((d[k[0]]^k[1])+k[2],(d[k[3]]^k[4])+k[5],(d[k[6]]^k[7])+k[8],longpal[ch]);
 						}
@@ -8147,7 +8156,7 @@ void setkvx (const char *filename, long ox, long oy, long oz, long rot, long bak
 				{
 					for(z=0;z<zsiz;z++)
 					{
-						ch = fgetc(fp);
+						ch = kbuf[kpos++];
 						if (ch != 255)
 						{
 							d[2] = z;
@@ -8161,7 +8170,7 @@ void setkvx (const char *filename, long ox, long oy, long oz, long rot, long bak
 	if (j) scumfinish();
 	updatebbox(vx5.minx,vx5.miny,vx5.minz,vx5.maxx,vx5.maxy,vx5.maxz,0);
 
-	fclose(fp);
+	free(kbuf);
 }
 
 	//This here for game programmer only. I would never use it!

@@ -26,6 +26,7 @@ jobs:
           if ($first -notmatch '(v\d+(?:\.\d+)*)\s*$') { throw 'RELEASE.md title must end with a version like v1.1' }
           "tag=$($Matches[1])" >> $env:GITHUB_OUTPUT
           "asset=Voxed_Modern_$($Matches[1]).zip" >> $env:GITHUB_OUTPUT
+          "tag=[$($Matches[1])] title=[$($Matches[1])] asset=[Voxed_Modern_$($Matches[1]).zip]" | Out-File -Append releaselog.txt
 
       - name: Setup MSVC x86 environment
         uses: ilammy/msvc-dev-cmd@v1
@@ -59,7 +60,7 @@ jobs:
           echo DirectInputCreateW>> dinput.def
           lib /def:dinput.def /machine:x86 /out:dinput.lib >> "%LOG%" 2>&1
           if errorlevel 1 exit /b 1
-          link /SAFESEH:NO /OUT:voxed.exe voxed.obj voxlap5.obj v5.obj kplib.obj winmain.obj ddraw.lib dxguid.lib user32.lib comdlg32.lib >> "%LOG%" 2>&1
+          link /SAFESEH:NO /OUT:voxed.exe voxed.obj voxlap5.obj v5.obj kplib.obj winmain.obj ddraw.lib dxguid.lib user32.lib gdi32.lib comdlg32.lib >> "%LOG%" 2>&1
           if errorlevel 1 exit /b 1
           echo BUILD OK>> "%LOG%"
 
@@ -73,26 +74,45 @@ jobs:
       - name: Package the single release archive
         shell: pwsh
         run: |
-          # Stage the exact package layout (no nested zip for the map:
-          # the 2048 map is extracted from its zip into Maps/)
-          New-Item -ItemType Directory -Path 'pkg/Maps' -Force | Out-Null
-          Copy-Item 'voxed.exe' 'pkg/'
-          Copy-Item 'voxdata.zip' 'pkg/'
-          Copy-Item 'README.md' 'pkg/'
-          Copy-Item 'Maps/Ghost_Town.vxl' 'pkg/Maps/'
-          Copy-Item 'Maps/Ghost_Town.txt' 'pkg/Maps/'
-          if (Test-Path 'Maps/Ghost_Town_2048.zip') {
-            Expand-Archive -Path 'Maps/Ghost_Town_2048.zip' -DestinationPath 'mapout' -Force
-            $vxl = Get-ChildItem mapout -Recurse -Filter *.vxl | Select-Object -First 1
-            if (-not $vxl) { throw 'no .vxl found inside Maps/Ghost_Town_2048.zip' }
-            Copy-Item $vxl.FullName 'pkg/Maps/Ghost_Town_2048.vxl'
-          } elseif (Test-Path 'Maps/Ghost_Town_2048.vxl') {
-            Copy-Item 'Maps/Ghost_Town_2048.vxl' 'pkg/Maps/Ghost_Town_2048.vxl'
-          } else { throw '2048 map not found in the repository' }
-          # Deflate the outer archive: the 132MB tiled .vxl shrinks back to a few MB
-          Compress-Archive -Path 'pkg/*' -DestinationPath $env:ASSET_NAME -Force
+          $ErrorActionPreference = 'Stop'
+          try {
+            "ASSET_NAME=[$env:ASSET_NAME]" | Out-File -Append releaselog.txt
+            New-Item -ItemType Directory -Path 'pkg/Maps' -Force | Out-Null
+            Copy-Item 'voxed.exe' 'pkg/'
+            Copy-Item 'voxdata.zip' 'pkg/'
+            Copy-Item 'README.md' 'pkg/'
+            Copy-Item 'Maps/Ghost_Town.vxl' 'pkg/Maps/'
+            Copy-Item 'Maps/Ghost_Town.txt' 'pkg/Maps/'
+            if (Test-Path 'Maps/Ghost_Town_2048.zip') {
+              Expand-Archive -Path 'Maps/Ghost_Town_2048.zip' -DestinationPath 'mapout' -Force
+              $vxl = Get-ChildItem mapout -Recurse -Filter *.vxl | Select-Object -First 1
+              if (-not $vxl) { throw 'no .vxl found inside Maps/Ghost_Town_2048.zip' }
+              Copy-Item $vxl.FullName 'pkg/Maps/Ghost_Town_2048.vxl'
+            } elseif (Test-Path 'Maps/Ghost_Town_2048.vxl') {
+              Copy-Item 'Maps/Ghost_Town_2048.vxl' 'pkg/Maps/Ghost_Town_2048.vxl'
+            } else { throw '2048 map not found in the repository' }
+            Get-ChildItem -Recurse pkg | Select-Object FullName, Length | Out-String | Out-File -Append releaselog.txt
+            Compress-Archive -Path 'pkg/*' -DestinationPath $env:ASSET_NAME -Force
+            if (-not (Test-Path $env:ASSET_NAME)) { throw 'archive was not created' }
+            $len = (Get-Item $env:ASSET_NAME).Length
+            "ARCHIVE OK, size=$len" | Out-File -Append releaselog.txt
+          } catch {
+            "PACKAGING FAILED: $($_.Exception.Message)" | Out-File -Append releaselog.txt
+            "AT: $($_.InvocationInfo.PositionMessage)" | Out-File -Append releaselog.txt
+            throw
+          }
         env:
           ASSET_NAME: ${{ steps.rel.outputs.asset }}
+
+      - name: Publish error log on failure
+        if: failure()
+        shell: bash
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add releaselog.txt || true
+          git commit -m "Release failure log [skip ci]" || true
+          git push
 
       - name: Create GitHub release
         uses: softprops/action-gh-release@v1

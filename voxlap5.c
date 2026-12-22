@@ -8101,7 +8101,10 @@ void setkvx (const char *filename, long ox, long oy, long oz, long rot, long bak
 				else
 				{
 					for(z=0;z<zsiz;z++)
-						templongbuf[(z^k[7])+k[8]] = longpal[fgetc(fp)];
+					{
+						i = fgetc(fp);
+						if (i != 255) templongbuf[(z^k[7])+k[8]] = longpal[i]; //MODERN: 255 = air (scum's air marker is -1; longpal[255] is a solid color. The slow path already skipped 255)
+					}
 				}
 
 				scum((d[k[0]]^k[1])+k[2],(d[k[3]]^k[4])+k[5],z0,z1+1,templongbuf);

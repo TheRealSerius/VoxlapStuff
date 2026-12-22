@@ -9,27 +9,27 @@ D:\a\VoxlapStuff\VoxlapStuff\voxlap5.h(63): warning C4091: 'static ': ignored on
 D:\a\VoxlapStuff\VoxlapStuff\voxlap5.h(65): warning C4091: 'static ': ignored on left of '' when no variable is declared
 D:\a\VoxlapStuff\VoxlapStuff\voxlap5.h(69): warning C4091: 'static ': ignored on left of '' when no variable is declared
 D:\a\VoxlapStuff\VoxlapStuff\voxlap5.h(71): warning C4091: 'static ': ignored on left of '' when no variable is declared
-voxlap5.c(522): warning C4838: conversion from 'unsigned __int64' to 'const __int64' requires a narrowing conversion
-voxlap5.c(538): warning C4838: conversion from 'unsigned __int64' to 'const __int64' requires a narrowing conversion
-voxlap5.c(540): warning C4838: conversion from 'unsigned __int64' to 'const __int64' requires a narrowing conversion
-voxlap5.c(543): warning C4838: conversion from 'unsigned __int64' to 'const __int64' requires a narrowing conversion
-voxlap5.c(554): warning C4838: conversion from 'unsigned __int64' to 'const __int64' requires a narrowing conversion
-voxlap5.c(555): warning C4838: conversion from 'unsigned __int64' to 'const __int64' requires a narrowing conversion
-voxlap5.c(555): warning C4838: conversion from 'unsigned __int64' to 'const __int64' requires a narrowing conversion
-voxlap5.c(555): warning C4838: conversion from 'unsigned __int64' to 'const __int64' requires a narrowing conversion
-voxlap5.c(557): warning C4838: conversion from 'unsigned __int64' to 'const __int64' requires a narrowing conversion
-voxlap5.c(558): warning C4838: conversion from 'unsigned __int64' to 'const __int64' requires a narrowing conversion
-voxlap5.c(558): warning C4838: conversion from 'unsigned __int64' to 'const __int64' requires a narrowing conversion
-voxlap5.c(559): warning C4838: conversion from 'unsigned __int64' to 'const __int64' requires a narrowing conversion
-voxlap5.c(560): warning C4838: conversion from 'unsigned __int64' to 'const __int64' requires a narrowing conversion
-voxlap5.c(561): warning C4838: conversion from 'unsigned __int64' to 'const __int64' requires a narrowing conversion
-voxlap5.c(561): warning C4838: conversion from 'unsigned __int64' to 'const __int64' requires a narrowing conversion
-voxlap5.c(562): warning C4838: conversion from 'unsigned __int64' to 'const __int64' requires a narrowing conversion
-voxlap5.c(562): warning C4838: conversion from 'unsigned __int64' to 'const __int64' requires a narrowing conversion
-voxlap5.c(562): warning C4838: conversion from 'unsigned __int64' to 'const __int64' requires a narrowing conversion
-voxlap5.c(563): warning C4838: conversion from 'unsigned __int64' to 'const __int64' requires a narrowing conversion
-voxlap5.c(9146): warning C4838: conversion from 'unsigned long' to 'long' requires a narrowing conversion
-voxlap5.c(9146): warning C4838: conversion from 'unsigned long' to 'long' requires a narrowing conversion
+voxlap5.c(532): warning C4838: conversion from 'unsigned __int64' to 'const __int64' requires a narrowing conversion
+voxlap5.c(548): warning C4838: conversion from 'unsigned __int64' to 'const __int64' requires a narrowing conversion
+voxlap5.c(550): warning C4838: conversion from 'unsigned __int64' to 'const __int64' requires a narrowing conversion
+voxlap5.c(553): warning C4838: conversion from 'unsigned __int64' to 'const __int64' requires a narrowing conversion
+voxlap5.c(564): warning C4838: conversion from 'unsigned __int64' to 'const __int64' requires a narrowing conversion
+voxlap5.c(565): warning C4838: conversion from 'unsigned __int64' to 'const __int64' requires a narrowing conversion
+voxlap5.c(565): warning C4838: conversion from 'unsigned __int64' to 'const __int64' requires a narrowing conversion
+voxlap5.c(565): warning C4838: conversion from 'unsigned __int64' to 'const __int64' requires a narrowing conversion
+voxlap5.c(567): warning C4838: conversion from 'unsigned __int64' to 'const __int64' requires a narrowing conversion
+voxlap5.c(568): warning C4838: conversion from 'unsigned __int64' to 'const __int64' requires a narrowing conversion
+voxlap5.c(568): warning C4838: conversion from 'unsigned __int64' to 'const __int64' requires a narrowing conversion
+voxlap5.c(569): warning C4838: conversion from 'unsigned __int64' to 'const __int64' requires a narrowing conversion
+voxlap5.c(570): warning C4838: conversion from 'unsigned __int64' to 'const __int64' requires a narrowing conversion
+voxlap5.c(571): warning C4838: conversion from 'unsigned __int64' to 'const __int64' requires a narrowing conversion
+voxlap5.c(571): warning C4838: conversion from 'unsigned __int64' to 'const __int64' requires a narrowing conversion
+voxlap5.c(572): warning C4838: conversion from 'unsigned __int64' to 'const __int64' requires a narrowing conversion
+voxlap5.c(572): warning C4838: conversion from 'unsigned __int64' to 'const __int64' requires a narrowing conversion
+voxlap5.c(572): warning C4838: conversion from 'unsigned __int64' to 'const __int64' requires a narrowing conversion
+voxlap5.c(573): warning C4838: conversion from 'unsigned __int64' to 'const __int64' requires a narrowing conversion
+voxlap5.c(9300): warning C4838: conversion from 'unsigned long' to 'long' requires a narrowing conversion
+voxlap5.c(9300): warning C4838: conversion from 'unsigned long' to 'long' requires a narrowing conversion
 Microsoft (R) C/C++ Optimizing Compiler Version 19.52.37032 for x86
 Copyright (C) Microsoft Corporation.  All rights reserved.
 
@@ -39,105 +39,122 @@ Microsoft (R) C/C++ Optimizing Compiler Version 19.52.37032 for x86
 Copyright (C) Microsoft Corporation.  All rights reserved.
 
 winmain.cpp
-winmain.cpp(27): error C2065: 'DIDFT_OPTIONAL': undeclared identifier
-winmain.cpp(28): error C2065: 'DIDFT_OPTIONAL': undeclared identifier
-winmain.cpp(29): error C2065: 'DIDFT_OPTIONAL': undeclared identifier
-winmain.cpp(30): error C2065: 'DIDFT_OPTIONAL': undeclared identifier
-winmain.cpp(31): error C2065: 'DIDFT_OPTIONAL': undeclared identifier
-winmain.cpp(32): error C2065: 'DIDFT_OPTIONAL': undeclared identifier
-winmain.cpp(33): error C2065: 'DIDFT_OPTIONAL': undeclared identifier
-winmain.cpp(34): error C2065: 'DIDFT_OPTIONAL': undeclared identifier
-winmain.cpp(35): error C2065: 'DIDFT_OPTIONAL': undeclared identifier
-winmain.cpp(36): error C2065: 'DIDFT_OPTIONAL': undeclared identifier
-winmain.cpp(37): error C2065: 'DIDFT_OPTIONAL': undeclared identifier
-winmain.cpp(38): error C2065: 'DIDFT_OPTIONAL': undeclared identifier
-winmain.cpp(39): error C2065: 'DIDFT_OPTIONAL': undeclared identifier
-winmain.cpp(40): error C2065: 'DIDFT_OPTIONAL': undeclared identifier
-winmain.cpp(41): error C2065: 'DIDFT_OPTIONAL': undeclared identifier
-winmain.cpp(42): error C2065: 'DIDFT_OPTIONAL': undeclared identifier
-winmain.cpp(43): error C2065: 'DIDFT_OPTIONAL': undeclared identifier
-winmain.cpp(44): error C2065: 'DIDFT_OPTIONAL': undeclared identifier
-winmain.cpp(45): error C2065: 'DIDFT_OPTIONAL': undeclared identifier
-winmain.cpp(46): error C2065: 'DIDFT_OPTIONAL': undeclared identifier
-winmain.cpp(47): error C2065: 'DIDFT_OPTIONAL': undeclared identifier
-winmain.cpp(48): error C2065: 'DIDFT_OPTIONAL': undeclared identifier
-winmain.cpp(49): error C2065: 'DIDFT_OPTIONAL': undeclared identifier
-winmain.cpp(50): error C2065: 'DIDFT_OPTIONAL': undeclared identifier
-winmain.cpp(51): error C2065: 'DIDFT_OPTIONAL': undeclared identifier
-winmain.cpp(52): error C2065: 'DIDFT_OPTIONAL': undeclared identifier
-winmain.cpp(53): error C2065: 'DIDFT_OPTIONAL': undeclared identifier
-winmain.cpp(54): error C2065: 'DIDFT_OPTIONAL': undeclared identifier
-winmain.cpp(55): error C2065: 'DIDFT_OPTIONAL': undeclared identifier
-winmain.cpp(56): error C2065: 'DIDFT_OPTIONAL': undeclared identifier
-winmain.cpp(57): error C2065: 'DIDFT_OPTIONAL': undeclared identifier
-winmain.cpp(58): error C2065: 'DIDFT_OPTIONAL': undeclared identifier
-winmain.cpp(59): error C2065: 'DIDFT_OPTIONAL': undeclared identifier
-winmain.cpp(60): error C2065: 'DIDFT_OPTIONAL': undeclared identifier
-winmain.cpp(61): error C2065: 'DIDFT_OPTIONAL': undeclared identifier
-winmain.cpp(62): error C2065: 'DIDFT_OPTIONAL': undeclared identifier
-winmain.cpp(63): error C2065: 'DIDFT_OPTIONAL': undeclared identifier
-winmain.cpp(64): error C2065: 'DIDFT_OPTIONAL': undeclared identifier
-winmain.cpp(65): error C2065: 'DIDFT_OPTIONAL': undeclared identifier
-winmain.cpp(66): error C2065: 'DIDFT_OPTIONAL': undeclared identifier
-winmain.cpp(67): error C2065: 'DIDFT_OPTIONAL': undeclared identifier
-winmain.cpp(68): error C2065: 'DIDFT_OPTIONAL': undeclared identifier
-winmain.cpp(69): error C2065: 'DIDFT_OPTIONAL': undeclared identifier
-winmain.cpp(70): error C2065: 'DIDFT_OPTIONAL': undeclared identifier
-winmain.cpp(71): error C2065: 'DIDFT_OPTIONAL': undeclared identifier
-winmain.cpp(72): error C2065: 'DIDFT_OPTIONAL': undeclared identifier
-winmain.cpp(73): error C2065: 'DIDFT_OPTIONAL': undeclared identifier
-winmain.cpp(74): error C2065: 'DIDFT_OPTIONAL': undeclared identifier
-winmain.cpp(75): error C2065: 'DIDFT_OPTIONAL': undeclared identifier
-winmain.cpp(76): error C2065: 'DIDFT_OPTIONAL': undeclared identifier
-winmain.cpp(77): error C2065: 'DIDFT_OPTIONAL': undeclared identifier
-winmain.cpp(78): error C2065: 'DIDFT_OPTIONAL': undeclared identifier
-winmain.cpp(79): error C2065: 'DIDFT_OPTIONAL': undeclared identifier
-winmain.cpp(80): error C2065: 'DIDFT_OPTIONAL': undeclared identifier
-winmain.cpp(81): error C2065: 'DIDFT_OPTIONAL': undeclared identifier
-winmain.cpp(82): error C2065: 'DIDFT_OPTIONAL': undeclared identifier
-winmain.cpp(83): error C2065: 'DIDFT_OPTIONAL': undeclared identifier
-winmain.cpp(84): error C2065: 'DIDFT_OPTIONAL': undeclared identifier
-winmain.cpp(85): error C2065: 'DIDFT_OPTIONAL': undeclared identifier
-winmain.cpp(86): error C2065: 'DIDFT_OPTIONAL': undeclared identifier
-winmain.cpp(87): error C2065: 'DIDFT_OPTIONAL': undeclared identifier
-winmain.cpp(88): error C2065: 'DIDFT_OPTIONAL': undeclared identifier
-winmain.cpp(89): error C2065: 'DIDFT_OPTIONAL': undeclared identifier
-winmain.cpp(90): error C2065: 'DIDFT_OPTIONAL': undeclared identifier
-winmain.cpp(91): error C2065: 'DIDFT_OPTIONAL': undeclared identifier
-winmain.cpp(92): error C2065: 'DIDFT_OPTIONAL': undeclared identifier
-winmain.cpp(93): error C2065: 'DIDFT_OPTIONAL': undeclared identifier
-winmain.cpp(94): error C2065: 'DIDFT_OPTIONAL': undeclared identifier
-winmain.cpp(95): error C2065: 'DIDFT_OPTIONAL': undeclared identifier
-winmain.cpp(96): error C2065: 'DIDFT_OPTIONAL': undeclared identifier
-winmain.cpp(97): error C2065: 'DIDFT_OPTIONAL': undeclared identifier
-winmain.cpp(98): error C2065: 'DIDFT_OPTIONAL': undeclared identifier
-winmain.cpp(99): error C2065: 'DIDFT_OPTIONAL': undeclared identifier
-winmain.cpp(100): error C2065: 'DIDFT_OPTIONAL': undeclared identifier
-winmain.cpp(101): error C2065: 'DIDFT_OPTIONAL': undeclared identifier
-winmain.cpp(102): error C2065: 'DIDFT_OPTIONAL': undeclared identifier
-winmain.cpp(103): error C2065: 'DIDFT_OPTIONAL': undeclared identifier
-winmain.cpp(104): error C2065: 'DIDFT_OPTIONAL': undeclared identifier
-winmain.cpp(105): error C2065: 'DIDFT_OPTIONAL': undeclared identifier
-winmain.cpp(106): error C2065: 'DIDFT_OPTIONAL': undeclared identifier
-winmain.cpp(107): error C2065: 'DIDFT_OPTIONAL': undeclared identifier
-winmain.cpp(108): error C2065: 'DIDFT_OPTIONAL': undeclared identifier
-winmain.cpp(109): error C2065: 'DIDFT_OPTIONAL': undeclared identifier
-winmain.cpp(110): error C2065: 'DIDFT_OPTIONAL': undeclared identifier
-winmain.cpp(111): error C2065: 'DIDFT_OPTIONAL': undeclared identifier
-winmain.cpp(112): error C2065: 'DIDFT_OPTIONAL': undeclared identifier
-winmain.cpp(113): error C2065: 'DIDFT_OPTIONAL': undeclared identifier
-winmain.cpp(114): error C2065: 'DIDFT_OPTIONAL': undeclared identifier
-winmain.cpp(115): error C2065: 'DIDFT_OPTIONAL': undeclared identifier
-winmain.cpp(116): error C2065: 'DIDFT_OPTIONAL': undeclared identifier
-winmain.cpp(117): error C2065: 'DIDFT_OPTIONAL': undeclared identifier
-winmain.cpp(118): error C2065: 'DIDFT_OPTIONAL': undeclared identifier
-winmain.cpp(119): error C2065: 'DIDFT_OPTIONAL': undeclared identifier
-winmain.cpp(120): error C2065: 'DIDFT_OPTIONAL': undeclared identifier
-winmain.cpp(121): error C2065: 'DIDFT_OPTIONAL': undeclared identifier
-winmain.cpp(122): error C2065: 'DIDFT_OPTIONAL': undeclared identifier
-winmain.cpp(123): error C2065: 'DIDFT_OPTIONAL': undeclared identifier
-winmain.cpp(124): error C2065: 'DIDFT_OPTIONAL': undeclared identifier
-winmain.cpp(125): error C2065: 'DIDFT_OPTIONAL': undeclared identifier
-winmain.cpp(126): error C2065: 'DIDFT_OPTIONAL': undeclared identifier
-winmain.cpp(127): error C2065: 'DIDFT_OPTIONAL': undeclared identifier
-winmain.cpp(127): fatal error C1003: error count exceeds 100; stopping compilation
+winmain.cpp(2988): warning C4644: usage of the macro-based offsetof pattern in constant expressions is non-standard; use offsetof defined in the C++ standard library instead
+winmain.cpp(2989): warning C4644: usage of the macro-based offsetof pattern in constant expressions is non-standard; use offsetof defined in the C++ standard library instead
+winmain.cpp(2990): warning C4644: usage of the macro-based offsetof pattern in constant expressions is non-standard; use offsetof defined in the C++ standard library instead
+Microsoft (R) C/C++ Optimizing Compiler Version 19.52.37032 for x86
+Copyright (C) Microsoft Corporation.  All rights reserved.
+
+voxed.c
+D:\a\VoxlapStuff\VoxlapStuff\voxlap5.h(63): warning C4091: 'static ': ignored on left of '' when no variable is declared
+D:\a\VoxlapStuff\VoxlapStuff\voxlap5.h(65): warning C4091: 'static ': ignored on left of '' when no variable is declared
+D:\a\VoxlapStuff\VoxlapStuff\voxlap5.h(69): warning C4091: 'static ': ignored on left of '' when no variable is declared
+D:\a\VoxlapStuff\VoxlapStuff\voxlap5.h(71): warning C4091: 'static ': ignored on left of '' when no variable is declared
+voxed.c(4579): error C2059: syntax error: 'if'
+voxed.c(4580): error C2143: syntax error: missing ';' before '{'
+voxed.c(4580): error C2447: '{': missing function header (old-style formal list?)
+voxed.c(4657): error C2059: syntax error: 'if'
+voxed.c(4658): error C2143: syntax error: missing ';' before '{'
+voxed.c(4658): error C2447: '{': missing function header (old-style formal list?)
+voxed.c(4687): error C2059: syntax error: 'if'
+voxed.c(4688): error C2143: syntax error: missing ';' before '{'
+voxed.c(4688): error C2447: '{': missing function header (old-style formal list?)
+voxed.c(4693): error C2059: syntax error: 'if'
+voxed.c(4694): error C2143: syntax error: missing ';' before '{'
+voxed.c(4694): error C2447: '{': missing function header (old-style formal list?)
+voxed.c(4746): error C2059: syntax error: 'if'
+voxed.c(4747): error C2143: syntax error: missing ';' before '{'
+voxed.c(4747): error C2447: '{': missing function header (old-style formal list?)
+voxed.c(4776): error C2059: syntax error: 'if'
+voxed.c(4777): error C2143: syntax error: missing ';' before '{'
+voxed.c(4777): error C2447: '{': missing function header (old-style formal list?)
+voxed.c(4784): error C2059: syntax error: 'if'
+voxed.c(4785): error C2143: syntax error: missing ';' before '{'
+voxed.c(4785): error C2447: '{': missing function header (old-style formal list?)
+voxed.c(4797): error C2059: syntax error: 'if'
+voxed.c(4798): error C2143: syntax error: missing ';' before '{'
+voxed.c(4798): error C2447: '{': missing function header (old-style formal list?)
+voxed.c(4820): error C2059: syntax error: 'if'
+voxed.c(4821): error C2143: syntax error: missing ';' before '{'
+voxed.c(4821): error C2447: '{': missing function header (old-style formal list?)
+voxed.c(4828): error C2059: syntax error: 'if'
+voxed.c(4829): error C2143: syntax error: missing ';' before '{'
+voxed.c(4829): error C2447: '{': missing function header (old-style formal list?)
+voxed.c(4835): error C2059: syntax error: 'if'
+voxed.c(4836): error C2143: syntax error: missing ';' before '{'
+voxed.c(4836): error C2447: '{': missing function header (old-style formal list?)
+voxed.c(4842): error C2059: syntax error: 'if'
+voxed.c(4843): error C2143: syntax error: missing ';' before '{'
+voxed.c(4843): error C2447: '{': missing function header (old-style formal list?)
+voxed.c(4853): error C2059: syntax error: 'if'
+voxed.c(4854): error C2143: syntax error: missing ';' before '{'
+voxed.c(4854): error C2447: '{': missing function header (old-style formal list?)
+voxed.c(4870): error C2059: syntax error: 'if'
+voxed.c(4871): error C2143: syntax error: missing ';' before '{'
+voxed.c(4871): error C2447: '{': missing function header (old-style formal list?)
+voxed.c(4896): error C2059: syntax error: 'if'
+voxed.c(4897): error C2143: syntax error: missing ';' before '{'
+voxed.c(4897): error C2447: '{': missing function header (old-style formal list?)
+voxed.c(4907): error C2059: syntax error: 'if'
+voxed.c(4908): error C2143: syntax error: missing ';' before '{'
+voxed.c(4908): error C2447: '{': missing function header (old-style formal list?)
+voxed.c(4952): error C4430: missing type specifier - int assumed. Note: C++ does not support default-int
+voxed.c(4952): error C2371: 'obstatus': redefinition; different basic types
+voxed.c(76): note: see declaration of 'obstatus'
+voxed.c(4952): error C2065: 'fmousx': undeclared identifier
+voxed.c(4952): error C2065: 'fmousy': undeclared identifier
+voxed.c(4952): error C4430: missing type specifier - int assumed. Note: C++ does not support default-int
+voxed.c(4952): error C2365: 'readmouse': redefinition; previous definition was 'function'
+voxed.c(4955): error C2059: syntax error: 'if'
+voxed.c(4956): error C2143: syntax error: missing ';' before '{'
+voxed.c(4956): error C2447: '{': missing function header (old-style formal list?)
+voxed.c(5035): error C2059: syntax error: 'if'
+voxed.c(5036): error C2143: syntax error: missing ';' before '{'
+voxed.c(5036): error C2447: '{': missing function header (old-style formal list?)
+voxed.c(5093): error C2059: syntax error: 'if'
+voxed.c(5094): error C2059: syntax error: 'if'
+voxed.c(5095): error C2143: syntax error: missing ';' before '{'
+voxed.c(5095): error C2447: '{': missing function header (old-style formal list?)
+voxed.c(5144): error C2059: syntax error: 'if'
+voxed.c(5145): error C2143: syntax error: missing ';' before '{'
+voxed.c(5145): error C2447: '{': missing function header (old-style formal list?)
+voxed.c(5176): error C2059: syntax error: 'if'
+voxed.c(5177): error C2143: syntax error: missing ';' before '{'
+voxed.c(5177): error C2447: '{': missing function header (old-style formal list?)
+voxed.c(5185): error C2059: syntax error: 'if'
+voxed.c(5186): error C2143: syntax error: missing ';' before '{'
+voxed.c(5186): error C2447: '{': missing function header (old-style formal list?)
+voxed.c(5206): error C2059: syntax error: 'if'
+voxed.c(5207): error C2143: syntax error: missing ';' before '{'
+voxed.c(5207): error C2447: '{': missing function header (old-style formal list?)
+voxed.c(5230): error C4430: missing type specifier - int assumed. Note: C++ does not support default-int
+voxed.c(5231): error C2059: syntax error: 'if'
+voxed.c(5232): error C2143: syntax error: missing ';' before '{'
+voxed.c(5232): error C2447: '{': missing function header (old-style formal list?)
+voxed.c(5244): error C2059: syntax error: 'else'
+voxed.c(5245): error C2143: syntax error: missing ';' before '{'
+voxed.c(5245): error C2447: '{': missing function header (old-style formal list?)
+voxed.c(5249): error C2059: syntax error: 'if'
+voxed.c(5250): error C2143: syntax error: missing ';' before '{'
+voxed.c(5250): error C2447: '{': missing function header (old-style formal list?)
+voxed.c(5262): error C2059: syntax error: 'if'
+voxed.c(5263): error C2143: syntax error: missing ';' before '{'
+voxed.c(5263): error C2447: '{': missing function header (old-style formal list?)
+voxed.c(5276): error C2059: syntax error: 'if'
+voxed.c(5277): error C2143: syntax error: missing ';' before '{'
+voxed.c(5277): error C2447: '{': missing function header (old-style formal list?)
+voxed.c(5282): error C2059: syntax error: 'if'
+voxed.c(5283): error C2143: syntax error: missing ';' before '{'
+voxed.c(5283): error C2447: '{': missing function header (old-style formal list?)
+voxed.c(5289): error C2059: syntax error: 'if'
+voxed.c(5290): error C2143: syntax error: missing ';' before '{'
+voxed.c(5290): error C2447: '{': missing function header (old-style formal list?)
+voxed.c(5296): error C4430: missing type specifier - int assumed. Note: C++ does not support default-int
+voxed.c(5296): error C2556: 'int updatevxl(void)': overloaded function differs only by return type from 'void updatevxl(void)'
+D:\a\VoxlapStuff\VoxlapStuff\voxlap5.h(253): note: see declaration of 'updatevxl'
+voxed.c(5296): error C2371: 'updatevxl': redefinition; different basic types
+D:\a\VoxlapStuff\VoxlapStuff\voxlap5.h(253): note: see declaration of 'updatevxl'
+voxed.c(5297): error C2059: syntax error: '}'
+voxed.c(5297): error C2143: syntax error: missing ';' before '}'
+voxed.c(5300): error C2143: syntax error: missing ';' before '{'
+voxed.c(5300): fatal error C1003: error count exceeds 100; stopping compilation

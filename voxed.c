@@ -3870,7 +3870,7 @@ void doframe ()
 	if ((ivel.x != 0) || (ivel.y != 0) || (ivel.z != 0))
 	{
 		f = (float)fsynctics * 64.0;
-		if (keystatus[0x2a]) f *= 0.25;
+		if (keystatus[0x2a]) f *= 4.0; //MODERN: LShift = fast movement (was slow x0.25, useless)
 		if (bstatus&16) f *= 4.0; //MODERN: hold mouse button 5 (X2) = fast movement
 		dp.x = ivel.x*f;
 		dp.y = ivel.y*f;

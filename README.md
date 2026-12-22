@@ -22,6 +22,12 @@ voxed.exe Maps\Ghost_Town_2048.vxl
 
 (Dragging the .vxl file onto voxed.exe works too.)
 
+Launched without arguments, the editor opens a **blank map**: a single bottom
+layer used as a reference floor, colored as a subtle 16x16 gray checkerboard
+with 1-voxel zone grid lines: black every 64 voxels, neon green every 256,
+neon pink every 512. Everything above the floor is empty air, ready to build.
+The camera starts hovering above the center of the floor.
+
 ## Modern bindings
 
 ### Camera

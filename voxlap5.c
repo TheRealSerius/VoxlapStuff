@@ -4658,6 +4658,52 @@ void loadnul (dpoint3d *ipo, dpoint3d *ist, dpoint3d *ihe, dpoint3d *ifo)
 	updatebbox(0,0,0,VSID,VSID,MAXZDIM,0);
 }
 
+	//MODERN: blank map: a single bottom layer (z = MAXZDIM-1) used as a
+	//reference floor: subtle 16x16 gray checker + 1-voxel zone grids
+	//(black every 64, neon green every 256, neon pink every 512).
+	//Everything above the floor is air. Camera hovers over the center.
+void loadblank (dpoint3d *ipo, dpoint3d *ist, dpoint3d *ihe, dpoint3d *ifo)
+{
+	long x, y, col;
+	char *v;
+
+	if (!vbuf) { vbuf = (long *)malloc((VOXSIZ>>2)<<2); if (!vbuf) evilquit("vbuf malloc failed"); }
+	if (!vbit) { vbit = (long *)malloc((VOXSIZ>>7)<<2); if (!vbit) evilquit("vbuf malloc failed"); }
+
+	v = (char *)(&vbuf[1]); //1st dword for voxalloc compare logic optimization
+
+		//Completely re-compile vbuf
+	for(x=0;x<VSID;x++)
+		for(y=0;y<VSID;y++)
+		{
+			sptr[y*VSID+x] = v;
+			if (!(x&511) || !(y&511)) col = 0x80ff00ff;         //512x512 zones: neon pink
+			else if (!(x&255) || !(y&255)) col = 0x8000ff00;     //256x256 zones: neon green
+			else if (!(x&63) || !(y&63)) col = 0x80000000;        //64x64 zones: black
+			else col = ((((x>>4)^(y>>4))&1) ? 0x80808080 : 0x80707070); //16x16 subtle gray checker
+			v[0] = 0; v[1] = MAXZDIM-1; v[2] = MAXZDIM-1; v[3] = 0;
+			v += 4;
+			(*(long *)v) = col;
+			v += 4;
+		}
+
+	memset(&sptr[VSID*VSID],0,sizeof(sptr)-VSID*VSID*4);
+	vbiti = (((long)v-(long)vbuf)>>2); //# vbuf longs/vbit bits allocated
+	clearbuf((void *)vbit,vbiti>>5,-1);
+	clearbuf((void *)&vbit[vbiti>>5],(VOXSIZ>>7)-(vbiti>>5),0);
+	vbit[vbiti>>5] = (1<<vbiti)-1;
+
+	vx5.globalmass = calcglobalmass();
+
+	ipo->x = VSID*.5; ipo->y = VSID*.5; ipo->z = MAXZDIM-8;
+	ist->x = 1; ist->y = 0; ist->z = 0;
+	ihe->x = 0; ihe->y = 0; ihe->z = 1;
+	ifo->x = 0; ifo->y = -1; ifo->z = 0;
+
+	gmipnum = 1; vx5.flstnum = 0;
+	updatebbox(0,0,0,VSID,VSID,MAXZDIM,0);
+}
+
 long loaddta (const char *filename, dpoint3d *ipo, dpoint3d *ist, dpoint3d *ihe, dpoint3d *ifo)
 {
 	long i, j, p, leng, minz = 255, maxz = 0, h[5], longpal[256];

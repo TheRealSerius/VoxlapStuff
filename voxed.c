@@ -5193,15 +5193,10 @@ long initapp (long argc, char **argv)
 	}
 	else
 	{
-		if (voxedloadsxl(sxlfilnam))
-		{
-			if (!loadvxl(vxlfilnam,&ipos,&istr,&ihei,&ifor)) loadnul(&ipos,&istr,&ihei,&ifor);
-		}
-		else
-		{
-			loadnul(&ipos,&istr,&ihei,&ifor);
-			initsxl();
-		}
+		//MODERN: start on a blank map (single bottom layer with a
+		//reference grid) instead of untitled.vxl
+		loadblank(&ipos,&istr,&ihei,&ifor);
+		if (!voxedloadsxl(sxlfilnam)) initsxl();
 	}
 	fixanglemode();
 	setsideshades(0,28,8,24,12,12);

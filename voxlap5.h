@@ -164,6 +164,7 @@ extern void uninitvoxlap ();
 extern long loadsxl (const char *, char **, char **, char **);
 extern char *parspr (vx5sprite *, char **);
 extern void loadnul (dpoint3d *, dpoint3d *, dpoint3d *, dpoint3d *);
+extern void loadblank (dpoint3d *, dpoint3d *, dpoint3d *, dpoint3d *); //MODERN: blank reference-grid map
 extern long loaddta (const char *, dpoint3d *, dpoint3d *, dpoint3d *, dpoint3d *);
 extern long loadpng (const char *, dpoint3d *, dpoint3d *, dpoint3d *, dpoint3d *);
 extern void loadbsp (const char *, dpoint3d *, dpoint3d *, dpoint3d *, dpoint3d *);

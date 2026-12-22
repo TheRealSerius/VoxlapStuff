@@ -1,7 +1,7 @@
-# Voxed Modern v1.0
+# Voxed Modern v1.1
 
-First release of Voxed Modern: Ken Silverman's Voxlap voxel map editor with
-modern, familiar controls.
+Everything ships in a single archive: `Voxed_Modern_v1.1.zip`.
+Extract it anywhere and you are ready to edit maps.
 
 ## Highlights
 
@@ -15,20 +15,19 @@ modern, familiar controls.
 - Tiny camera collision radius (0.25 voxel): fly through one-voxel-wide gaps
 - Mini edit cursor on placed blocks and blobs, movable with the arrow keys
 
-## Files in this release
+## What is in the archive
 
 | File | Description |
 |---|---|
 | `voxed.exe` | The editor (32-bit, Windows) |
 | `voxdata.zip` | Required data package: keep it next to `voxed.exe` |
-| `Ghost_Town_2048.vxl` | The "Ghost Town" map by Serious_Sim, converted to 2048x2048 |
+| `README.md` | Full documentation |
+| `Maps/Ghost_Town_2048.vxl` | The "Ghost Town" map by Serious_Sim, converted to 2048x2048 (testing purposes) |
 | `Maps/Ghost_Town.vxl` | The original 512x512 map (try it with F: it is stamped into the current map) |
 | `Maps/Ghost_Town.txt` | Original description of the map |
-| `README.md` | Full documentation |
 
 ## Getting started
 
-1. Put `voxed.exe` and `voxdata.zip` in the same folder.
-2. Create a `Maps` folder and put the .vxl files in it.
-3. Launch: `voxed.exe Maps\Ghost_Town_2048.vxl` (or double-click `voxed.exe`
+1. Extract the archive anywhere.
+2. Launch: `voxed.exe Maps\Ghost_Town_2048.vxl` (or double-click `voxed.exe`
    for a blank map with a reference grid).

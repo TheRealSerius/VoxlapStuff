@@ -16,13 +16,16 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Read release title
+      - name: Read release tag and title
         id: rel
         shell: pwsh
         run: |
           $first = (Get-Content RELEASE.md -TotalCount 1)
           if ($first -notmatch '^#\s*(.+)$') { throw 'RELEASE.md must start with a "# Title" line' }
           "title=$($Matches[1])" >> $env:GITHUB_OUTPUT
+          if ($first -notmatch '(v\d+(?:\.\d+)*)\s*$') { throw 'RELEASE.md title must end with a version like v1.1' }
+          "tag=$($Matches[1])" >> $env:GITHUB_OUTPUT
+          "asset=Voxed_Modern_$($Matches[1]).zip" >> $env:GITHUB_OUTPUT
 
       - name: Setup MSVC x86 environment
         uses: ilammy/msvc-dev-cmd@v1
@@ -56,7 +59,7 @@ jobs:
           echo DirectInputCreateW>> dinput.def
           lib /def:dinput.def /machine:x86 /out:dinput.lib >> "%LOG%" 2>&1
           if errorlevel 1 exit /b 1
-          link /SAFESEH:NO /OUT:voxed.exe voxed.obj voxlap5.obj v5.obj kplib.obj winmain.obj ddraw.lib dxguid.lib user32.lib gdi32.lib comdlg32.lib >> "%LOG%" 2>&1
+          link /SAFESEH:NO /OUT:voxed.exe voxed.obj voxlap5.obj v5.obj kplib.obj winmain.obj ddraw.lib dxguid.lib user32.lib comdlg32.lib >> "%LOG%" 2>&1
           if errorlevel 1 exit /b 1
           echo BUILD OK>> "%LOG%"
 
@@ -67,29 +70,36 @@ jobs:
           name: build-log
           path: build.log
 
-      - name: Package the 2048 map
+      - name: Package the single release archive
         shell: pwsh
         run: |
+          # Stage the exact package layout (no nested zip for the map:
+          # the 2048 map is extracted from its zip into Maps/)
+          New-Item -ItemType Directory -Path 'pkg/Maps' -Force | Out-Null
+          Copy-Item 'voxed.exe' 'pkg/'
+          Copy-Item 'voxdata.zip' 'pkg/'
+          Copy-Item 'README.md' 'pkg/'
+          Copy-Item 'Maps/Ghost_Town.vxl' 'pkg/Maps/'
+          Copy-Item 'Maps/Ghost_Town.txt' 'pkg/Maps/'
           if (Test-Path 'Maps/Ghost_Town_2048.zip') {
             Expand-Archive -Path 'Maps/Ghost_Town_2048.zip' -DestinationPath 'mapout' -Force
             $vxl = Get-ChildItem mapout -Recurse -Filter *.vxl | Select-Object -First 1
-            if ($vxl) { Copy-Item $vxl.FullName 'Ghost_Town_2048.vxl' } else { Copy-Item 'Maps/Ghost_Town_2048.zip' 'Ghost_Town_2048.zip' }
+            if (-not $vxl) { throw 'no .vxl found inside Maps/Ghost_Town_2048.zip' }
+            Copy-Item $vxl.FullName 'pkg/Maps/Ghost_Town_2048.vxl'
           } elseif (Test-Path 'Maps/Ghost_Town_2048.vxl') {
-            Copy-Item 'Maps/Ghost_Town_2048.vxl' 'Ghost_Town_2048.vxl'
+            Copy-Item 'Maps/Ghost_Town_2048.vxl' 'pkg/Maps/Ghost_Town_2048.vxl'
           } else { throw '2048 map not found in the repository' }
+          # Deflate the outer archive: the 132MB tiled .vxl shrinks back to a few MB
+          Compress-Archive -Path 'pkg/*' -DestinationPath $env:ASSET_NAME -Force
+        env:
+          ASSET_NAME: ${{ steps.rel.outputs.asset }}
 
       - name: Create GitHub release
         uses: softprops/action-gh-release@v1
         with:
-          tag_name: v1.0
+          tag_name: ${{ steps.rel.outputs.tag }}
           name: ${{ steps.rel.outputs.title }}
           body_path: RELEASE.md
-          files: |
-            voxed.exe
-            voxdata.zip
-            README.md
-            Ghost_Town_2048.*
-            Maps/Ghost_Town.vxl
-            Maps/Ghost_Town.txt
+          files: ${{ steps.rel.outputs.asset }}
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

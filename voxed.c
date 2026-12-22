@@ -2751,8 +2751,8 @@ static long MODERNvxltokv6 (char *filnam, char *outnam)
 //file and is stamped into the map as classic voxels (real geometry with
 //collision, 1:1 scale). Exposed voxel colors are kept; interior voxels reuse
 //the last exposed color of their run. Colors are quantized to a 255-entry
-//palette (6 bits per channel, KVX/VOX format constraint): the first 255
-//distinct colors are kept, extra ones map to their nearest neighbor.
+//palette (6 bits per channel, KVX/VOX format constraint): the 255 most
+//frequent colors are kept exactly, extra ones map to their nearest neighbor.
 
 static long MODERNvxsx = 0, MODERNvxsy = 0; //dims of the last converted map
 static long MODERNvxsz = 0; //height of the last converted map
@@ -2760,33 +2760,46 @@ static long MODERNvxsz = 0; //height of the last converted map
 	//MODERN: .VOX path of the last .VXL map converted for pasting (F key)
 static char MODERNpastvox[MAX_PATH+1];
 
-	//MODERN: add an exposed color to the VOX palette, or find its index.
-	//Uses locals of MODERNvxltox(). MODERNPALGET assigns the index to "dst".
-#define MODERNPALADD(vcol) \
-{ \
-	q = (((((vcol)>>16)&255)>>2)<<12) | (((((vcol)>>8)&255)>>2)<<6) | ((((vcol)&255)>>2)); \
-	if (!palhash[q]) \
-	{ \
-		if (palcnt < 255) \
-		{ \
-			palr6[palcnt] = (((vcol)>>16)&255)>>2; \
-			palg6[palcnt] = (((vcol)>>8)&255)>>2; \
-			palb6[palcnt] = ((vcol)&255)>>2; \
-			palcnt++; palhash[q] = palcnt; \
-		} \
-		else \
-		{ \
-			r6 = (((vcol)>>16)&255)>>2; g6 = (((vcol)>>8)&255)>>2; b6 = ((vcol)&255)>>2; \
-			bestd = 1<<30; bi = 0; \
-			for(k=0;k<palcnt;k++) { j = labs(palr6[k]-r6)+labs(palg6[k]-g6)+labs(palb6[k]-b6); if (j < bestd) { bestd = j; bi = k; } } \
-			palhash[q] = bi+1; \
-		} \
-	} \
+	//MODERN: quantize a map color to its 18-bit key (6 bits per channel,
+//the KVX/VOX palette resolution)
+#define MODERNPALQ(vcol) \
+  (((((vcol)>>16)&255)>>2)<<12) | (((((vcol)>>8)&255)>>2)<<6) | ((((vcol)&255)>>2))
+
+	//MODERN: VOX palette state (KVX format limit: 255 colors + air). The
+	//palette is picked by FREQUENCY: the 255 most used colors keep an exact
+	//slot, everything else maps to its nearest neighbor. Maps with baked
+	//shading noise easily hold thousands of distinct colors; keeping the
+	//"first 255 encountered" instead snapped late colors (water, stone...)
+	//onto whatever the first scanned columns happened to contain.
+static long MODERNpalhash[1<<18]; //quantized color -> palette index+1 (0 = unresolved)
+static long MODERNpalhist[1<<18]; //quantized color -> voxel use count
+static long MODERNpalr6[255], MODERNpalg6[255], MODERNpalb6[255];
+static long MODERNpalcnt = 0;
+
+	//MODERN: nearest palette entry (Manhattan distance on 6-bit channels).
+	//The answer is cached in MODERNpalhash so each color is resolved once.
+static long MODERNpalnearest (long q)
+{
+	long i, d, bestd, bi, r6, g6, b6;
+	r6 = (q>>12)&63; g6 = (q>>6)&63; b6 = q&63;
+	bestd = 1<<30; bi = 0;
+	for(i=0;i<MODERNpalcnt;i++)
+	{
+		d = labs(MODERNpalr6[i]-r6)+labs(MODERNpalg6[i]-g6)+labs(MODERNpalb6[i]-b6);
+		if (d < bestd) { bestd = d; bi = i; }
+	}
+	MODERNpalhash[q] = bi+1;
+	return bi+1;
 }
+
+	//MODERN: resolve a map color to a palette index, assign it to "dst".
+	//q and j must be declared locals of the caller.
 #define MODERNPALGET(vcol,dst) \
 { \
-	MODERNPALADD(vcol) \
-	(dst) = palhash[q]-1; \
+  q = MODERNPALQ(vcol); \
+  j = MODERNpalhash[q]; \
+  if (!j) j = MODERNpalnearest(q); \
+  (dst) = j-1; \
 }
 
 static long MODERNvxltox (char *filnam, char *outnam)
@@ -2795,9 +2808,7 @@ static long MODERNvxltox (char *filnam, char *outnam)
 	unsigned char *buf, *d, *colbuf;
 	long *coloff;
 	long buflen, sx, sy, i, j, k, x, y, z, zz, pos, zend, link, z0, z1, noz, xtr, ezs;
-	long maxz, zsiz, palcnt, q, r6, g6, b6, bestd, bi, lastidx, lastz1;
-	static long palhash[1<<18];      //quantized color -> palette index+1
-	static long palr6[256], palg6[256], palb6[256];
+	long maxz, zsiz, q, lastidx, lastz1;
 
 	outnam[0] = 0; MODERNvxsx = MODERNvxsy = MODERNvxsz = 0;
 
@@ -2859,8 +2870,8 @@ static long MODERNvxltox (char *filnam, char *outnam)
 	zsiz = maxz+1; if (zsiz > MAXZDIM) zsiz = MAXZDIM;
 	if ((long long)sx*sy*zsiz > 128*1024*1024) { free(coloff); free(buf); return(0); } //too big
 
-		//Pass 1: build the palette from every exposed color
-	memset(palhash,0,sizeof(palhash)); palcnt = 0;
+		//Pass 1: count every exposed color (18-bit quantized)
+	memset(MODERNpalhash,0,sizeof(MODERNpalhash)); memset(MODERNpalhist,0,sizeof(MODERNpalhist)); MODERNpalcnt = 0;
 	for(x=0;x<sx;x++) for(y=0;y<sy;y++)
 	{
 		pos = coloff[y*sx+x]; zend = coloff[y*sx+x+1];
@@ -2868,14 +2879,43 @@ static long MODERNvxltox (char *filnam, char *outnam)
 		{
 			link = d[pos]; z0 = d[pos+1]; z1 = d[pos+2]; zz = z1-z0+1;
 			for(z=z0;z<=z1;z++) //core: exposed colors z0..z1
-				MODERNPALADD(*(long *)&d[pos+4+(z-z0)*4])
+				MODERNpalhist[MODERNPALQ(*(long *)&d[pos+4+(z-z0)*4])]++;
 			if (link)
 			{
 				noz = d[pos+link*4+3]; xtr = link-1-zz; ezs = noz-xtr; if (ezs < z1+1) ezs = z1+1;
 				for(z=ezs;z<noz;z++) //extras: exposed colors at the run bottom
-					MODERNPALADD(*(long *)&d[pos+4+zz*4+(z-ezs)*4])
+					MODERNpalhist[MODERNPALQ(*(long *)&d[pos+4+zz*4+(z-ezs)*4])]++;
 			}
 			pos += (link ? link*4 : zz*4+4);
+		}
+	}
+
+		//Pass 1b: pick the palette = the 255 most frequent colors (sorted
+		//insertion; the KVX format cannot hold more, rare colors snap close)
+	{
+		static long bestq[255], bestn[255];
+		long n = 0, ins;
+		for(q=0;q<(1<<18);q++)
+		{
+			if (!MODERNpalhist[q]) continue;
+			if ((n >= 255) && (MODERNpalhist[q] <= bestn[254])) continue;
+			if (n < 255) n++;
+			ins = n-1; bestq[ins] = q; bestn[ins] = MODERNpalhist[q];
+			while ((ins > 0) && (bestn[ins] > bestn[ins-1]))
+			{
+				i = bestq[ins]; bestq[ins] = bestq[ins-1]; bestq[ins-1] = i;
+				i = bestn[ins]; bestn[ins] = bestn[ins-1]; bestn[ins-1] = i;
+				ins--;
+			}
+		}
+		MODERNpalcnt = n;
+		for(i=0;i<n;i++)
+		{
+			q = bestq[i];
+			MODERNpalr6[i] = (q>>12)&63;
+			MODERNpalg6[i] = (q>>6)&63;
+			MODERNpalb6[i] = q&63;
+			MODERNpalhash[q] = i+1;
 		}
 	}
 
@@ -2918,7 +2958,7 @@ static long MODERNvxltox (char *filnam, char *outnam)
 			for(z=lastz1+1;z<zsiz;z++) colbuf[z] = (unsigned char)lastidx; //fill with the last exposed color
 		fwrite(colbuf,zsiz,1,fil);
 	}
-	for(i=0;i<palcnt;i++) { fputc((int)palr6[i],fil); fputc((int)palg6[i],fil); fputc((int)palb6[i],fil); }
+	for(i=0;i<MODERNpalcnt;i++) { fputc((int)MODERNpalr6[i],fil); fputc((int)MODERNpalg6[i],fil); fputc((int)MODERNpalb6[i],fil); }
 	for(;i<256;i++) { fputc(0,fil); fputc(0,fil); fputc(0,fil); }
 	fclose(fil);
 	free(colbuf); free(coloff); free(buf);

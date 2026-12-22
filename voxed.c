@@ -2475,25 +2475,14 @@ void uninitapp ()
 //----------------------- MODERN BINDINGS helpers -----------------------
 //MODERN: activate/place the edit cursor on a voxel (vanilla behavior:
 //adding geometry moves the floating edit cursor onto the new block)
+static point3d MODERNecpos; static long MODERNecon = 0; //MODERN: mini edit cursor (blinking cross)
 static void MODERNsetcurs (long cx, long cy, long cz)
-{
-	if (editcurs == -1) { editcurs = numcurs; lastcurs = numcurs; }
-	if (numcurs+(editcurs==numcurs) <= 3)
-	{
-		curs[editcurs].x = (float)cx+.5;
-		curs[editcurs].y = (float)cy+.5;
-		curs[editcurs].z = (float)cz+.5;
-		if (editcurs == numcurs)
-		{
-			numcurs++;
-			if (!iscursgood(1.0))
-			{
-				if (numcurs == 2) curs[editcurs].z -= 2e-6; //Push new curs up if too close
-				else if (numcurs == 3) numcurs--; //cancel insert
-			}
-		}
-		vx5.curhei = 0;
-	}
+{ //MODERN: move the mini edit cursor onto the placed block / blob center.
+ //Independent from the numbered floating cursors of the shape tools.
+	MODERNecpos.x = (float)cx+.5;
+	MODERNecpos.y = (float)cy+.5;
+	MODERNecpos.z = (float)cz+.5;
+	MODERNecon = 1;
 }
 
 static void MODERNplace () //MODERN: place a block on the aimed surface
@@ -2736,6 +2725,185 @@ static long MODERNvxltokv6 (char *filnam, char *outnam)
 
 	savekv6(outnam,kv);
 	free(kv); free(coloff); free(buf);
+	return(1);
+}
+
+//----------------- MODERN: VXL map -> classic voxels (.VOX) --------------------
+//setkvx() reads .KVX files (256x256 max: its xyoffs table is hard-coded) but
+//also plain .VOX files: [xsiz][ysiz][zsiz] longs, then one palette index per
+//voxel (x outer, y next, z innermost, z=0 at the top like VXL), then a
+//256-entry 6-bit RGB palette at the end of the file (index 255 = air). VOX
+//has no size limit, so a whole 512x512 Ace of Spades level fits in a single
+//file and is stamped into the map as classic voxels (real geometry with
+//collision, 1:1 scale). Exposed voxel colors are kept; interior voxels reuse
+//the last exposed color of their run. Colors are quantized to a 255-entry
+//palette (6 bits per channel, KVX/VOX format constraint): the first 255
+//distinct colors are kept, extra ones map to their nearest neighbor.
+
+static long MODERNvxsx = 0, MODERNvxsy = 0; //dims of the last converted map
+
+	//MODERN: add an exposed color to the VOX palette, or find its index.
+	//Uses locals of MODERNvxltox(). MODERNPALGET assigns the index to "dst".
+#define MODERNPALADD(vcol) \
+{ \
+	q = (((((vcol)>>16)&255)>>2)<<12) | (((((vcol)>>8)&255)>>2)<<6) | ((((vcol)&255)>>2)); \
+	if (!palhash[q]) \
+	{ \
+		if (palcnt < 255) \
+		{ \
+			palr6[palcnt] = (((vcol)>>16)&255)>>2; \
+			palg6[palcnt] = (((vcol)>>8)&255)>>2; \
+			palb6[palcnt] = ((vcol)&255)>>2; \
+			palcnt++; palhash[q] = palcnt; \
+		} \
+		else \
+		{ \
+			r6 = (((vcol)>>16)&255)>>2; g6 = (((vcol)>>8)&255)>>2; b6 = ((vcol)&255)>>2; \
+			bestd = 1<<30; bi = 0; \
+			for(k=0;k<palcnt;k++) { j = labs(palr6[k]-r6)+labs(palg6[k]-g6)+labs(palb6[k]-b6); if (j < bestd) { bestd = j; bi = k; } } \
+			palhash[q] = bi+1; \
+		} \
+	} \
+}
+#define MODERNPALGET(vcol,dst) \
+{ \
+	MODERNPALADD(vcol) \
+	(dst) = palhash[q]-1; \
+}
+
+static long MODERNvxltox (char *filnam, char *outnam)
+{
+	FILE *fil;
+	unsigned char *buf, *d, *colbuf;
+	long *coloff;
+	long buflen, sx, sy, i, j, k, x, y, z, zz, pos, zend, link, z0, z1, noz, xtr, ezs;
+	long maxz, zsiz, palcnt, q, r6, g6, b6, bestd, bi, lastidx;
+	static long palhash[1<<18];      //quantized color -> palette index+1
+	static long palr6[256], palg6[256], palb6[256];
+
+	outnam[0] = 0; MODERNvxsx = MODERNvxsy = 0;
+
+		//Output = <source>.vox next to the .vxl; reuse it if already converted
+	strcpy(outnam,filnam); j = strlen(outnam);
+	i = j; while ((i > 0) && (outnam[i-1] != '.') && (outnam[i-1] != '\\') && (outnam[i-1] != '/')) i--;
+	if ((i > 0) && (outnam[i-1] == '.')) outnam[i-1] = 0;
+	strcat(outnam,".vox");
+	if (fil = fopen(outnam,"rb"))
+	{
+		fread(&MODERNvxsx,4,1,fil); fread(&MODERNvxsy,4,1,fil); fread(&zz,4,1,fil);
+		fclose(fil);
+		if ((MODERNvxsx > 0) && (MODERNvxsx <= 1024) && (MODERNvxsy > 0) && (MODERNvxsy <= 1024) && (zz > 0) && (zz <= MAXZDIM)) return(1);
+		MODERNvxsx = MODERNvxsy = 0;
+	}
+
+		//Read the whole source file
+	if (!(fil = fopen(filnam,"rb"))) return(0);
+	fseek(fil,0,SEEK_END); buflen = ftell(fil); fseek(fil,0,SEEK_SET);
+	if ((buflen < 8) || !(buf = (unsigned char *)malloc(buflen))) { fclose(fil); return(0); }
+	if (fread(buf,1,buflen,fil) != (unsigned long)buflen) { free(buf); fclose(fil); return(0); }
+	fclose(fil);
+	if (!(coloff = (long *)malloc((1024*1024+1)*sizeof(long)))) { free(buf); return(0); }
+
+		//Detect layout (same logic as MODERNvxltokv6)
+	sx = sy = 0; d = 0;
+	if ((buf[0] == 0x00) && (buf[1] == 0x20) && (buf[2] == 0x07) && (buf[3] == 0x09))
+	{
+		i = *(long *)&buf[4]; j = *(long *)&buf[8];
+		if ((i > 0) && (j > 0) && (i <= 1024) && (j <= 1024))
+		{
+			if (MODERNvxlwalk(&buf[108],buflen-108,i*j,coloff)) { sx = i; sy = j; d = &buf[108]; }
+			else if (MODERNvxlwalk(&buf[12],buflen-12,i*j,coloff)) { sx = i; sy = j; d = &buf[12]; }
+		}
+	}
+	if (!d)
+	{
+		for(k=1024;k>=128;k=(k>>1)) //1024, 512, 256, 128
+		{
+			if (buflen < k*k*4) continue;
+			if (MODERNvxlwalk(buf,buflen,k*k,coloff)) { sx = sy = k; d = buf; break; }
+		}
+	}
+	if (!d) { free(coloff); free(buf); return(0); }
+
+		//Top of the geometry
+	maxz = 1;
+	for(i=0;i<sx*sy;i++)
+	{
+		pos = coloff[i]; zend = coloff[i+1];
+		while (pos < zend)
+		{
+			link = d[pos]; z0 = d[pos+1]; z1 = d[pos+2];
+			if (z1 > maxz) maxz = z1;
+			if (link) { noz = d[pos+link*4+3]; if (noz > maxz) maxz = noz; }
+			pos += (link ? link*4 : (z1-z0+2)*4);
+		}
+	}
+	zsiz = maxz+1; if (zsiz > MAXZDIM) zsiz = MAXZDIM;
+	if ((long long)sx*sy*zsiz > 128*1024*1024) { free(coloff); free(buf); return(0); } //too big
+
+		//Pass 1: build the palette from every exposed color
+	memset(palhash,0,sizeof(palhash)); palcnt = 0;
+	for(x=0;x<sx;x++) for(y=0;y<sy;y++)
+	{
+		pos = coloff[y*sx+x]; zend = coloff[y*sx+x+1];
+		while (pos < zend)
+		{
+			link = d[pos]; z0 = d[pos+1]; z1 = d[pos+2]; zz = z1-z0+1;
+			for(z=z0;z<=z1;z++) //core: exposed colors z0..z1
+				MODERNPALADD(*(long *)&d[pos+4+(z-z0)*4])
+			if (link)
+			{
+				noz = d[pos+link*4+3]; xtr = link-1-zz; ezs = noz-xtr; if (ezs < z1+1) ezs = z1+1;
+				for(z=ezs;z<noz;z++) //extras: exposed colors at the run bottom
+					MODERNPALADD(*(long *)&d[pos+4+zz*4+(z-ezs)*4])
+			}
+			pos += (link ? link*4 : zz*4+4);
+		}
+	}
+
+		//Pass 2: write the .VOX (255 = air; interior keeps the last exposed color)
+	if (!(fil = fopen(outnam,"wb"))) { free(coloff); free(buf); return(0); }
+	fwrite(&sx,4,1,fil); fwrite(&sy,4,1,fil); fwrite(&zsiz,4,1,fil);
+	if (!(colbuf = (unsigned char *)malloc(zsiz))) { fclose(fil); free(coloff); free(buf); return(0); }
+	for(x=0;x<sx;x++) for(y=0;y<sy;y++)
+	{
+		memset(colbuf,255,zsiz);
+		lastidx = 0;
+		pos = coloff[y*sx+x]; zend = coloff[y*sx+x+1];
+		while (pos < zend)
+		{
+			link = d[pos]; z0 = d[pos+1]; z1 = d[pos+2]; zz = z1-z0+1;
+			for(z=z0;z<=z1;z++) //core
+			{
+				if (z >= zsiz) break;
+				MODERNPALGET(*(long *)&d[pos+4+(z-z0)*4],lastidx)
+				colbuf[z] = (unsigned char)lastidx;
+			}
+			if (link)
+			{
+				noz = d[pos+link*4+3]; xtr = link-1-zz; ezs = noz-xtr; if (ezs < z1+1) ezs = z1+1;
+				for(z=z1+1;z<ezs;z++) //solid interior: last exposed color
+				{
+					if (z >= zsiz) break;
+					colbuf[z] = (unsigned char)lastidx;
+				}
+				for(z=ezs;z<noz;z++) //extras
+				{
+					if (z >= zsiz) break;
+					MODERNPALGET(*(long *)&d[pos+4+zz*4+(z-ezs)*4],lastidx)
+					colbuf[z] = (unsigned char)lastidx;
+				}
+			}
+			pos += (link ? link*4 : zz*4+4);
+		}
+		fwrite(colbuf,zsiz,1,fil);
+	}
+	for(i=0;i<palcnt;i++) { fputc((int)palr6[i],fil); fputc((int)palg6[i],fil); fputc((int)palb6[i],fil); }
+	for(;i<256;i++) { fputc(0,fil); fputc(0,fil); fputc(0,fil); }
+	fclose(fil);
+	free(colbuf); free(coloff); free(buf);
+
+	MODERNvxsx = sx; MODERNvxsy = sy;
 	return(1);
 }
 
@@ -3155,6 +3323,14 @@ void doframe ()
 			drawline3d(ox,oy,oz+3,ox+dx,oy-dy,oz+2,k);
 		}
 	}
+	if (MODERNecon) //MODERN: mini edit cursor on placed blocks / blobs
+	{
+		k = ((labs((totclk&255)-128)+64)<<16);
+		ox = MODERNecpos.x; oy = MODERNecpos.y; oz = MODERNecpos.z;
+		drawline3d(ox-2,oy,oz,ox+2,oy,oz,k);
+		drawline3d(ox,oy-2,oz,ox,oy+2,oz,k);
+		drawline3d(ox,oy,oz-2,ox,oy,oz+2,k);
+	}
 	if ((backedup >= 0) && ((totclk>>3)&8))
 	{
 		k = ((labs(((totclk-(i<<5))&255)-128)>>1)+64)*0x010101+0x503070;
@@ -3359,10 +3535,10 @@ void doframe ()
 		}
 		//A: decrease brush radius (MODERN: hold = auto-repeat, 1st step immediate, 300ms pause, then every 100ms)
 		{ static long oa = 0, nclka = 0;
-		if (keystatus[0x10]) { if ((!oa) || (totclk >= nclka)) { if (vx5.currad > 1) { vx5.currad--; if (backedup >= 0) { voxrestore(); voxredraw(); } sprintf(message,"Brush radius: %d",(long)vx5.currad); messagetimeout = totclk+4000; } nclka = totclk + ((!oa) ? 300 : 100); } oa = 1; } else { oa = 0; nclka = 0; } keystatus[0x10] = 0; }
+		if (keystatus[0x10]) { if ((!oa) || (totclk >= nclka)) { if (vx5.currad > 1) { vx5.currad--; if (backedup >= 0) { voxrestore(); voxredraw(); } sprintf(message,"Brush radius: %d",(long)vx5.currad); messagetimeout = totclk+4000; } nclka = totclk + ((!oa) ? 300 : 100); } oa = 1; } else { oa = 0; nclka = 0; } }
 		//E: increase brush radius (MODERN: hold = auto-repeat, 1st step immediate, 300ms pause, then every 100ms)
 		{ static long oe = 0, nclke = 0;
-		if (keystatus[0x12]) { if ((!oe) || (totclk >= nclke)) { if (vx5.currad < 64) { vx5.currad++; if (backedup >= 0) { voxrestore(); voxredraw(); } sprintf(message,"Brush radius: %d",(long)vx5.currad); messagetimeout = totclk+4000; } nclke = totclk + ((!oe) ? 300 : 100); } oe = 1; } else { oe = 0; nclke = 0; } keystatus[0x12] = 0; }
+		if (keystatus[0x12] == 1) { if ((!oe) || (totclk >= nclke)) { if (vx5.currad < 64) { vx5.currad++; if (backedup >= 0) { voxrestore(); voxredraw(); } sprintf(message,"Brush radius: %d",(long)vx5.currad); messagetimeout = totclk+4000; } nclke = totclk + ((!oe) ? 300 : 100); } oe = 1; } else { oe = 0; nclke = 0; } }
 		//F: insert .KV6/.KVX/.VOX file (flash functionality removed)
 		if (keystatus[0x21]) { keystatus[0x21] = 0; keystatus[0x16] = 1; }
 		//C: select .PNG texture file (old V function)
@@ -3370,7 +3546,7 @@ void doframe ()
 		//V: paint selected .PNG onto map, projected like current view (old P)
 		if (keystatus[0x2f]) { keystatus[0x2f] = 0; keystatus[0x19] = 1; }
 		//K: insert/delete ellipsoid (old E; Shift+K = delete)
-		if (keystatus[0x25]) { keystatus[0x25] = 0; keystatus[0x12] = 1; }
+		if (keystatus[0x25]) { keystatus[0x25] = 0; keystatus[0x12] = 2; } //MODERN: 2 = injected (physical E = brush radius)
 		//M: insert/delete 3D convex hull (old H; Shift+M = delete)
 		if (keystatus[0x32]) { keystatus[0x32] = 0; keystatus[0x23] = 1; }
 		//------------------------------------------
@@ -3634,6 +3810,14 @@ void doframe ()
 		curs[lastcurs].y += lp.y*j;
 		curs[lastcurs].z += lp.z*j;
 		if (!iscursgood(1.0)) curs[lastcurs] = tp;
+	}
+	else if (MODERNecon) //MODERN: arrows move the mini edit cursor
+	{
+		if (gridmode) j = gridmode; else j = (keystatus[0x2a]*3+1);
+		getkparrows(&lp);
+		MODERNecpos.x += (float)lp.x*j;
+		MODERNecpos.y += (float)lp.y*j;
+		MODERNecpos.z += (float)lp.z*j;
 	}
 
 	if ((ivel.x != 0) || (ivel.y != 0) || (ivel.z != 0))
@@ -3961,9 +4145,12 @@ void doframe ()
 		}
 	}
 
-	if ((keystatus[0x12]) && ((hind) || (numcurs >= 2))) //E (draw Ellipsoid)
+	if (keystatus[0x12] == 2) //E (draw Ellipsoid) (MODERN: only the K injection reaches this)
 	{
-		keystatus[0x12] = 0; tsolid = -((long)keystatus[0x2a]);
+		keystatus[0x12] = 0;
+		if ((hind) || (numcurs >= 2))
+		{
+		tsolid = -((long)keystatus[0x2a]);
 		if (numcurs >= 2)
 		{
 			for(i=0;i<2;i++)
@@ -3979,7 +4166,8 @@ void doframe ()
 			hind = 0; thit[0].x = hit.x; thit[0].y = hit.y; thit[0].z = hit.z;
 			thit[1].x = hit.x; thit[1].y = hit.y; thit[1].z = hit.z;
 		}
-		tedit = 0; backtag = SETELL; voxredraw();
+			tedit = 0; backtag = SETELL; voxredraw();
+		}
 	}
 
 	if ((keystatus[0x26]) && ((hind) || (numcurs >= 2))) //L (draw cyLinder/Line)
@@ -4321,21 +4509,33 @@ void doframe ()
 				strcpy(tfilenam,(char *)v);
 				i = strlen(tfilenam);
 				//MODERN: .VXL maps (e.g. 512x512 Ace of Spades levels) are
-				//converted on the fly into a .KV6 sprite (cached next to
-				//the source file), then inserted like any .KV6
+				//converted on the fly into a .VOX file (setkvx reads VOX
+				//without the 256x256 KVX limit) and stamped into the map
+				//as CLASSIC voxels: real geometry with collision, 1:1
+				//scale, centered on the aim point, sitting on the surface.
+				//Undoable with Backspace. Cached as <source>.vox next to
+				//the source (delete it to force a new conversion).
 				if ((i >= 4) && (tfilenam[i-4] == '.') &&
 					 ((tfilenam[i-3] == 'v') || (tfilenam[i-3] == 'V')) &&
 					 ((tfilenam[i-2] == 'x') || (tfilenam[i-2] == 'X')) &&
 					 ((tfilenam[i-1] == 'l') || (tfilenam[i-1] == 'L')))
 				{
-					if (MODERNvxltokv6(tfilenam,snotbuf))
-						{ strcpy(tfilenam,snotbuf); i = strlen(tfilenam); }
+					if (MODERNvxltox(tfilenam,snotbuf))
+					{
+						voxdontrestore();
+						i = hit.x - (MODERNvxsx>>1); j = hit.y - (MODERNvxsy>>1);
+						voxundosnap(i-2, j-2, i+MODERNvxsx+2, j+MODERNvxsy+2);
+						setkvx(snotbuf,hit.x,hit.y,hit.z,0,0);
+						updatevxl(); voxredraw();
+						sprintf(message,"Stamped %dx%d map as classic voxels",(long)MODERNvxsx,(long)MODERNvxsy);
+						messagetimeout = totclk+4000;
+					}
 					else
 					{
 						sprintf(message,"VXL conversion failed (unsupported format)");
 						messagetimeout = totclk+4000;
-						tfilenam[0] = 0; i = 0;
 					}
+					tfilenam[0] = 0; i = 0; //handled: never fall into the KV6/KVX branches below
 				}
 				if ((i > 0) && ((tfilenam[i-1] == '6') || (tfilenam[i-1] == 'A') || (tfilenam[i-1] == 'a')))
 				{
@@ -5035,7 +5235,7 @@ dragfloatcurs:;
 		dorthorotate(istr.z*.1,fmousy*f*fmouseymul,fmousx*f*.008,&istr,&ihei,&ifor);
 	}
 
-	if (keystatus[0x10]) //Q (09/07/2004: hack for causing crash. isshldiv16safe didn't solve it :/)
+	if (0 && keystatus[0x10]) //MODERN: dead (old Q horizon hack; Q = strafe, A = brush radius)
 	{
 		if (keystatus[0x2a])
 			anglat += ((ihei.z*vx5hz/ifor.z + vx5hy)*65536 - (float)0x01c10384)*.00000001; //Read fault

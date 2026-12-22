@@ -4677,7 +4677,8 @@ void loadblank (dpoint3d *ipo, dpoint3d *ist, dpoint3d *ihe, dpoint3d *ifo)
 		for(y=0;y<VSID;y++)
 		{
 			sptr[y*VSID+x] = v;
-			if (!(x&511) || !(y&511)) col = 0x80ff00ff;         //512x512 zones: neon pink
+			if ((labs(x-(VSID>>1)) <= 1) || (labs(y-(VSID>>1)) <= 1)) col = 0x80ff0000; //center lines: red, 3 voxels thick
+			else if (!(x&511) || !(y&511)) col = 0x80ff00ff;         //512x512 zones: neon pink
 			else if (!(x&255) || !(y&255)) col = 0x8000ff00;     //256x256 zones: neon green
 			else if (!(x&63) || !(y&63)) col = 0x80000000;        //64x64 zones: black
 			else col = ((((x>>4)^(y>>4))&1) ? 0x80808080 : 0x80707070); //16x16 subtle gray checker

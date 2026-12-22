@@ -3539,12 +3539,25 @@ void doframe ()
 			if (!colselectmode) { if (backedup >= 0) { voxrestore(); voxredraw(); } }
 			else { if ((backedup < 0) && (hind)) vx5.curcol = *hind; rgb2cub(vx5.curcol,&cmousx,&cmousy,&gbri); fcmousx = (float)cmousx; fcmousy = (float)cmousy; }
 		}
-		//A: decrease brush radius (MODERN: hold = auto-repeat, 1st step immediate, 300ms pause, then every 100ms)
+		//A: while a KVX/VOX paste is active (model attached to the edit
+		//cursor) rotate it 90 degrees around the vertical axis; otherwise
+		//decrease brush radius (MODERN: hold = auto-repeat, 1st step
+		//immediate, 300ms pause, then every 100ms)
 		{ static long oa = 0, nclka = 0;
-		if (keystatus[0x10]) { if ((!oa) || (totclk >= nclka)) { if (vx5.currad > 1) { vx5.currad--; if (backedup >= 0) { voxrestore(); voxredraw(); } sprintf(message,"Brush radius: %d",(long)vx5.currad); messagetimeout = totclk+4000; } nclka = totclk + ((!oa) ? 300 : 100); } oa = 1; } else { oa = 0; nclka = 0; } }
-		//E: increase brush radius (MODERN: hold = auto-repeat, 1st step immediate, 300ms pause, then every 100ms)
+		if (keystatus[0x10]) {
+			if ((backtag == SETKVX) && (backedup >= 0)) { if (!oa) { trot = (trot+8)%48; voxrestore(); voxredraw(); sprintf(message,"Model rotated"); messagetimeout = totclk+4000; } }
+			else { if ((!oa) || (totclk >= nclka)) { if (vx5.currad > 1) { vx5.currad--; if (backedup >= 0) { voxrestore(); voxredraw(); } sprintf(message,"Brush radius: %d",(long)vx5.currad); messagetimeout = totclk+4000; } nclka = totclk + ((!oa) ? 300 : 100); } }
+			oa = 1; } else { oa = 0; nclka = 0; } }
+		//E: while a KVX/VOX paste is active (model attached to the edit
+		//cursor) mirror it left-right; otherwise increase brush radius
+		//(MODERN: hold = auto-repeat, 1st step immediate, 300ms pause,
+		//then every 100ms). Only the physical E key mirrors: keystatus
+		//== 2 is the K ellipsoid injection and must stay untouched.
 		{ static long oe = 0, nclke = 0;
-		if (keystatus[0x12] == 1) { if ((!oe) || (totclk >= nclke)) { if (vx5.currad < 64) { vx5.currad++; if (backedup >= 0) { voxrestore(); voxredraw(); } sprintf(message,"Brush radius: %d",(long)vx5.currad); messagetimeout = totclk+4000; } nclke = totclk + ((!oe) ? 300 : 100); } oe = 1; } else { oe = 0; nclke = 0; } }
+		if (keystatus[0x12] == 1) {
+			if ((backtag == SETKVX) && (backedup >= 0)) { if (!oe) { trot ^= 1; voxrestore(); voxredraw(); sprintf(message,"Model mirrored"); messagetimeout = totclk+4000; } }
+			else { if ((!oe) || (totclk >= nclke)) { if (vx5.currad < 64) { vx5.currad++; if (backedup >= 0) { voxrestore(); voxredraw(); } sprintf(message,"Brush radius: %d",(long)vx5.currad); messagetimeout = totclk+4000; } nclke = totclk + ((!oe) ? 300 : 100); } }
+			oe = 1; } else { oe = 0; nclke = 0; } }
 		//F: insert .KV6/.KVX/.VOX file (flash functionality removed)
 		if (keystatus[0x21]) { keystatus[0x21] = 0; keystatus[0x16] = 1; }
 		//C: select .PNG texture file (old V function)

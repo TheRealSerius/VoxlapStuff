@@ -5405,6 +5405,9 @@ long initapp (long argc, char **argv)
 
 	prognam = "VOXED by Ken Silverman";
 	xres = 640; yres = 480; colbits = 32; fullscreen = 0;
+	//MODERN: default to 75% of the work area instead of a tiny 640x480 window
+	{ RECT rw; if (SystemParametersInfo(SPI_GETWORKAREA,0,&rw,0)) {
+	  xres = ((rw.right-rw.left)*3)>>2; yres = ((rw.bottom-rw.top)*3)>>2; } }
 	for(i=argc-1;i>0;i--)
 	{
 		if (argv[i][0] != '/') { argfilindex = i; continue; }

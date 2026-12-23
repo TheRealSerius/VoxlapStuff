@@ -347,7 +347,7 @@ long progresiz = 1;
 long progwndflags, progwndx = 0x80000000, progwndy, progwndadd[2];
 #ifndef NOINPUT
 long dinputkeyboardflags = DISCL_NONEXCLUSIVE|DISCL_FOREGROUND;
-long dinputmouseflags = DISCL_EXCLUSIVE|DISCL_FOREGROUND;
+long dinputmouseflags = DISCL_NONEXCLUSIVE|DISCL_FOREGROUND; //MODERN: non-exclusive so the window border and maximize button respond to the mouse
 #endif
 
 #define WM_MOUSEWHEEL 0x020A
@@ -4670,6 +4670,10 @@ long CALLBACK WindowProc (HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
 		case WM_ERASEBKGND: return(1); //flicker bug?
 		case WM_NCPAINT: if (fullscreen) return(0); break; //don't redraw window frame - flicker bug?
 #endif
+		case WM_SETCURSOR:
+			//MODERN: hide the arrow over the game area (mouse is now non-exclusive)
+			if ((!fullscreen) && (LOWORD(lParam) == HTCLIENT)) { SetCursor(0); return(TRUE); }
+			break;
 		case WM_CLOSE:
 			 //FYI: Application terminates in this order:
 			 //if (keystatus[1]) Post(WM_CLOSE) //Located inside doframe

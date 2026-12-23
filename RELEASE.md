@@ -1,8 +1,17 @@
-# Voxed Modern v1.2
+# Voxed Modern v1.2.1
 
-Everything ships in a single archive: `Voxed_Modern_v1.2.zip`.
+Everything ships in a single archive: `Voxed_Modern_v1.2.1.zip`.
 Extract it anywhere and you are ready to edit maps.
 The 2048 map ships uncompressed inside the archive (no nested zip).
+
+## What changed since v1.2
+
+- Fixed Ghost Town 2048: the map used to be glued to the world ceiling
+  (z=0), blocking any construction above 64 voxels high. It now rests on
+  the world floor (bedrock at z=255), leaving ~200 voxels of buildable
+  sky above the terrain.
+- The map conversion tool (`tools/vxl_tile.py`) now shifts the map to the
+  floor automatically and verifies its own output before committing.
 
 ## Highlights
 
@@ -20,7 +29,7 @@ The 2048 map ships uncompressed inside the archive (no nested zip).
   kept exactly (frequency-based palette)
 - Mirror / turn inserted models (kvx or vox) with A / E
 - Tiny camera collision radius (0.25 voxel): fly through one-voxel-wide gaps
-- Mini edit cursor on placed blocks and blobs, movable with the arrow keys
+- Mini edit cursor on placed blocks and blobs, movable with the arrow key
 
 ## What is in the archive
 
@@ -36,5 +45,5 @@ The 2048 map ships uncompressed inside the archive (no nested zip).
 ## Getting started
 
 1. Extract the archive anywhere.
-2. Launch: `voxed.exe Maps\\Ghost_Town_2048.vxl` (or double-click `voxed.exe`
+2. Launch: `voxed.exe Maps\\\\Ghost_Town_2048.vxl` (or double-click `voxed.exe`
    for a blank map with a reference grid).

@@ -47,7 +47,7 @@ The camera starts hovering above the center of the floor.
 | Q / D                      | Strafe left / right                                                      |
 | Space                      | Fly up                                                                   |
 | Left Ctrl                  | Fly down                                                                 |
-| Left Shift (hold)          | Slow movement (x0.25)                                                    |
+| Left Shift (hold)          | Fast movement (x4)                                                        |
 | Mouse button 5 / X2 (hold) | Fast movement (x4)                                                       |
 | Mouse                      | Look around (vertical axis is not inverted; `Y` still toggles inversion) |
 
@@ -72,8 +72,8 @@ The camera starts hovering above the center of the floor.
 
 | Input               | EDIT mode                                                                                                      | PAINT mode                                 |
 | ------------------- | -------------------------------------------------------------------------------------------------------------- | ------------------------------------------ |
-| Left click          | Place a block on the aimed surface (a small blinking edit cursor marks it; the arrow keys move it)             | Apply the current color                    |
-| Right click         | Delete the aimed block                                                                                         | Pipette: lift the color of the aimed voxel |
+| Left click          | Place a block on the aimed surface: it becomes an extensible box (see below) marked by the blinking edit cursor | Apply the current color                    |
+| Right click         | Delete the aimed block: it becomes an extensible box (see below)                                               | Pipette: lift the color of the aimed voxel |
 | Hold a button       | Auto-repeat: immediate, then every 150 ms after a short delay (EDIT mode); no delay, every 150 ms (PAINT mode) | Same                                       |
 | Shift + Left click  | Add a sphere (blob) of the current brush radius, one per click                                                 | Paint a color sphere of the brush radius   |
 | Shift + Right click | Delete that sphere                                                                                             | -                                          |
@@ -94,7 +94,7 @@ discard it). Backspace undoes it like any other edit.
 | Input       | Action                          |
 | ----------- | ------------------------------- |
 | Mouse wheel | Brush radius from 1 to 64       |
-| A / E       | Radius -1 / +1 (hold to repeat) |
+| A / E       | Radius -1 / +1 (hold to repeat)<br>Mirror/turn during insertion mode (kvx or vox model) |
 
 
 ### Edit cursor (the 3D cursor used by the shape tools)
@@ -152,8 +152,9 @@ Technical notes:
 for voxlap), so the conversion produces a .VOX file instead, which the same  
 importer reads without any size limit: a whole 512x512 map fits in one file.
 - VOX/KVX models use a 256-color palette with 6 bits per channel: colors are  
-quantized (a rounding of at most 3/255 per channel). The first 255 distinct  
-colors are kept; extra colors map to their nearest neighbor.
+quantized (a rounding of at most 3/255 per channel). The 255 most frequent  
+colors of the map are kept exactly; rarer colors map to their nearest  
+neighbor, so heavily colored maps stay faithful despite the palette limit.
 - Underground voxels are solid, following VXL semantics: interior voxels reuse  
 the last exposed color of their run, and everything below the last slab of a  
 column is filled the same way. Air pockets (caves, tunnels) are preserved.
@@ -176,7 +177,7 @@ repository).
 This engine uses 2048x2048 maps, so the map was converted losslessly and tiled  
 4x4: the 2048x2048 version is 16 copies of the original, and the edges wrap  
 seemlessly. Colors and geometry are untouched.  
-Not meant for actual gameplay.
+Not meant for actual gameplay (boring and repetitive).
 
 ## Credits
 

@@ -4508,7 +4508,7 @@ long CALLBACK WindowProc (HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
 			if (!fullscreen)
 			{
 				MINMAXINFO *mmi = (MINMAXINFO *)lParam;
-				RECT rc; rc.left = rc.top = 0; rc.right = 1024; rc.bottom = 768;
+				RECT rc; rc.left = rc.top = 0; rc.right = 2048; rc.bottom = 1536; //keep in sync with MAXXDIM/MAXYDIM (voxlap5.h)
 				AdjustWindowRect(&rc,progwndflags,0);
 				mmi->ptMaxSize.x = mmi->ptMaxTrackSize.x = rc.right-rc.left;
 				mmi->ptMaxSize.y = mmi->ptMaxTrackSize.y = rc.bottom-rc.top;

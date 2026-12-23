@@ -1,8 +1,8 @@
 #ifndef KEN_VOXLAP5_H
 #define KEN_VOXLAP5_H
 
-#define MAXXDIM 1024
-#define MAXYDIM 768
+#define MAXXDIM 2048 //MODERN: was 1024 (1997-era cap); all engine tables size from this
+#define MAXYDIM 1536 //MODERN: was 768; radar workspace grows to ~42 MB, fine on modern PCs
 #define PI 3.141592653589793
 #define VSID 2048   //Maximum .VXL dimensions in both x & y direction
 #define MAXZDIM 256 //Maximum .VXL dimensions in z direction (height)

@@ -33,11 +33,24 @@ jobs:
             https://api.github.com/repos/TheRealSerius/VoxlapStuff/contents/convert.log \
             | jq -r ".sha // empty")
           b64=$(base64 -w0 convert.log)
-          if [ -n "$sha" ]; then payload=$(jq -n --arg b "$b64" '{message:"Conversion log [skip ci]",content:$b,sha:"'"$sha"'"}');
+          if [ -n "$sha" ]; then payload=$(jq -n --arg b "$b64" '{message:"Conversion log [skip ci]",content:$b,sha:"'"$sha"'"}'); \
           else payload=$(jq -n --arg b "$b64" '{message:"Conversion log [skip ci]",content:$b}'); fi
           curl -s -X PUT -H "Authorization: token $GT" -H "Accept: application/vnd.github+json" \
             https://api.github.com/repos/TheRealSerius/VoxlapStuff/contents/convert.log -d "$payload"
           exit $rc
+      - name: Commit regenerated map to Maps/Ghost_Town_2048.zip
+        if: success()
+        run: |
+          rm -f Maps/Ghost_Town_2048.zip
+          cp converted_2048.vxl Ghost_Town_2048.vxl
+          zip -j Maps/Ghost_Town_2048.zip Ghost_Town_2048.vxl
+          rm Ghost_Town_2048.vxl
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git pull --rebase --autostash || true
+          git add Maps/Ghost_Town_2048.zip
+          git commit -m "Maps: regenerate Ghost_Town_2048 (z-shifted to world floor) [skip ci]"
+          git push
       - uses: actions/upload-artifact@v4
         if: success()
         with:

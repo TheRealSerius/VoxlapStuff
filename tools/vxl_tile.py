@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-#MODERN: tile a .VXL map to a bigger square map (e.g. 1024x1024 -> 2048x2048).
+#MODERN: tile a .VXL map to a bigger square map (e.g. 1024x1024 -> 2048x2048),
+#shifted down so the map rests on the world floor (deepest voxel at z=255).
 #Handles several VXL variants and auto-detects them:
 #  ken96:    magic + xsiz + ysiz + 96-byte camera block + Ken slab columns
 #  ken0:     magic + xsiz + ysiz + Ken slab columns (no camera block)
@@ -62,6 +63,39 @@ def terrain_top(cols, count):
         if len(c) >= 3 and c[2] < m: m = c[2]
     return m
 
+#MODERN: voxlap maps must rest on the world floor. The voxlap z axis runs
+#from 0 (world CEILING) down to 255 (world FLOOR); voxlap fills everything
+#below each column's last slab with implicit solid rock, but NOTHING can
+#exist above the topmost voxel: voxed clamps edits and model inserts to
+#z >= 0. A 64-high source copied verbatim therefore hangs from the world
+#ceiling (z 0..63): it renders fine, but the buildable sky above the
+#terrain is cut to (surface_z) voxels and kvx models get capped at z=0.
+#Fix: shift every z coordinate down so the deepest voxel sits at z=255.
+def ken_deepest_z1c(cols):
+    m = -1
+    for c in cols:
+        pos = 0
+        while True:
+            if c[pos+2] > m: m = c[pos+2]
+            link = c[pos]
+            if link == 0: break
+            pos += link * 4
+    return m
+
+def ken_shift(col, off):
+    out = bytearray(col)
+    pos = 0; first = True
+    while True:
+        link = out[pos]
+        out[pos+1] += off          # z1  (top of slab color list)
+        out[pos+2] += off          # z1c (bottom of slab color list - 1)
+        if not first:
+            out[pos+3] += off      # z0 (run ceiling of chained headers)
+        if link == 0: break
+        pos += link * 4
+        first = False
+    return bytes(out)
+
 def defcam(sx, sy, ztop):
     return (struct.pack("<3d", sx*0.5, sy*0.5, max(2, ztop-6)) +
             struct.pack("<3d", 1.0, 0.0, 0.0) +
@@ -111,9 +145,27 @@ def main():
     if sx > n or sy > n:
         print("ERROR: source %dx%d bigger than target %d" % (sx, sy, n))
         raise SystemExit(1)
+
+    #MODERN: shift z down to the world floor (ken slab formats only)
+    zoff = 0
+    if name.startswith("ken") or name.startswith("headless"):
+        deepest = ken_deepest_z1c(cols)
+        zoff = 254 - deepest   # deepest voxel (z1c+1) ends at z=255
+        if zoff < 0: zoff = 0
+        print("z shift: +%d (deepest slab bottom z=%d -> bedrock at z=%d)" % (zoff, deepest+1, deepest+1+zoff))
+        if zoff:
+            cols = [ken_shift(c, zoff) for c in cols]
+            if cam is not None:  # keep the stored camera above the terrain
+                cx, cy, cz = struct.unpack_from("<3d", cam, 0)
+                cam = struct.pack("<3d", cx, cy, cz + zoff) + cam[24:]
+    else:
+        print("WARNING: %s format: z shift not supported, columns copied verbatim" % name)
+        print("WARNING: the tiled map will hang from the world ceiling (z 0..63)")
+
     if cam is None:
-        cam = defcam(sx, sy, terrain_top(cols, 4096))
-        print("synthesized camera (terrain top z=%d)" % terrain_top(cols, 4096))
+        ztop = terrain_top(cols, 4096)
+        cam = defcam(sx, sy, ztop)
+        print("synthesized camera (terrain top z=%d)" % ztop)
     with open(dst, "wb") as f:
         f.write(struct.pack("<III", 0x09072000, n, n))
         f.write(cam)
@@ -122,6 +174,20 @@ def main():
             for x in range(n):
                 f.write(cols[rowbase + (x % sx)])
     print("wrote %s (%dx%d, %d tiles of %dx%d)" % (dst, n, n, (n//sx)*(n//sy), sx, sy))
+
+    #MODERN: verify the output by re-parsing it exactly like voxlap's loadvxl
+    with open(dst, "rb") as f: out = f.read()
+    om, ox, oy = struct.unpack("<III", out[:12])
+    vcols, vbad, vpos = walk_ken(out[12+96:], ox, oy, True)
+    if vcols is None:
+        print("verify FAILED: output does not re-parse (column %d offset %d)" % (vbad, vpos))
+        raise SystemExit(1)
+    vdeep = ken_deepest_z1c(vcols); vtop = terrain_top(vcols, 4096)
+    print("verify OK: %d columns, deepest bedrock z=%d, highest terrain z1c=%d" % (len(vcols), vdeep+1, vtop))
+    print("verify: first output column: " + hexd(out[108:108+32], 32))
+    if vdeep+1 != 255:
+        print("verify FAILED: bedrock not at world floor (z=%d)" % (vdeep+1))
+        raise SystemExit(1)
 
 if __name__ == "__main__":
     main()

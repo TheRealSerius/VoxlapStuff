@@ -2994,6 +2994,173 @@ static long MODERNrepeat (long btn, long held, long fast) //btn: 1 = left, 2 = r
 	return(1);
 }
 
+
+	//MODERN: save a floating object (kv6data as produced by meltfall) to a .KVX
+	//file (vanilla only had F7 = save to .KV6). The layout written here is the
+	//exact format parsed by setkvx in voxlap5.c (single mip level):
+	//  long numbytes, xsiz, ysiz, zsiz, xpivot, ypivot, zpivot;
+	//  long xoffset[xsiz+1]; short xyoffset[xsiz][ysiz+1];
+	//  per column (x,y): spans {zstart, zleng, vis, zleng palette indices},
+	//  with vis = 16 so gaps between spans stay empty (floating object);
+	//  then a 256*3 palette (6 bits per channel, entry 255 = air).
+	//KVX allows only 255 colors: the 255 most frequent quantized colors
+	//(MODERNPALQ, 6 bits per channel) are kept and every other color is
+	//remapped to the closest kept color.
+void MODERNsavekvx (const char *filnam, kv6data *kv)
+{
+	FILE *fp;
+	long x, y, z, i, j, k, xsiz, ysiz, zsiz, ncol, best, bd, d, kr, kg, kb;
+	long spanl, datlen, numbytes, o, ok;
+	unsigned char *grid, *cmap, *datbuf, *dp;
+	long *hist, *xoff, palkey[255];
+	unsigned short *xyoff;
+	kv6voxtype *vp;
+
+	xsiz = kv->xsiz; ysiz = kv->ysiz; zsiz = kv->zsiz;
+	if ((xsiz < 1) || (ysiz < 1) || (zsiz < 1) ||
+			(xsiz > 256) || (ysiz > 256) || (zsiz > 256))
+	{
+		sprintf(message,"KVX not saved: model is %dx%dx%d (KVX limit is 256x256x256)",xsiz,ysiz,zsiz);
+		messagetimeout = totclk+4000; return;
+	}
+
+	hist = (long *)malloc(sizeof(long)<<18);
+	grid = (unsigned char *)malloc(xsiz*ysiz*zsiz);
+	cmap = (unsigned char *)malloc(1<<18);
+	xoff = (long *)malloc((xsiz+1)<<2);
+	xyoff = (unsigned short *)malloc(xsiz*(ysiz+1)<<1);
+	datbuf = (unsigned char *)malloc(xsiz*ysiz*(zsiz+3));
+	if ((!hist) || (!grid) || (!cmap) || (!xoff) || (!xyoff) || (!datbuf))
+	{
+		if (hist) free(hist); if (grid) free(grid); if (cmap) free(cmap);
+		if (xoff) free(xoff); if (xyoff) free(xyoff); if (datbuf) free(datbuf);
+		sprintf(message,"KVX not saved: out of memory");
+		messagetimeout = totclk+4000; return;
+	}
+	memset(hist,0,sizeof(long)<<18);
+	memset(grid,255,xsiz*ysiz*zsiz); //255 = empty cell
+	memset(cmap,0,1<<18);
+
+		//Pass 1: 18-bit color histogram (6 bits per channel, KVX palette depth)
+	vp = kv->vox;
+	for(x=0;x<xsiz;x++)
+		for(y=0;y<ysiz;y++)
+			for(i=0;i<kv->ylen[x*ysiz+y];i++,vp++)
+				hist[MODERNPALQ(vp->col)]++;
+
+		//Pass 2: keep the 255 most frequent colors as the KVX palette
+	ncol = 0;
+	for(k=255;k>0;k--)
+	{
+		best = 0; j = 0;
+		for(i=0;i<(1<<18);i++)
+			if (hist[i] > best) { best = hist[i]; j = i; }
+		if (best <= 0) break;
+		hist[j] = 0; palkey[ncol] = j; cmap[j] = ncol+1; ncol++;
+	}
+	if (ncol <= 0)
+	{
+		free(hist); free(grid); free(cmap); free(xoff); free(xyoff); free(datbuf);
+		sprintf(message,"KVX not saved: model has no voxels");
+		messagetimeout = totclk+4000; return;
+	}
+
+		//Pass 3: map every voxel to its palette index (cmap caches the nearest
+		//kept color for the colors that were not selected)
+	vp = kv->vox;
+	for(x=0;x<xsiz;x++)
+		for(y=0;y<ysiz;y++)
+			for(i=0;i<kv->ylen[x*ysiz+y];i++,vp++)
+			{
+				k = MODERNPALQ(vp->col);
+				if (!cmap[k])
+				{
+					kr = (k>>12)&63; kg = (k>>6)&63; kb = k&63;
+					best = 0; bd = 0x7fffffff;
+					for(j=0;j<ncol;j++)
+					{
+						d = kr-((palkey[j]>>12)&63); d *= d;
+						d += (kg-((palkey[j]>>6)&63))*(kg-((palkey[j]>>6)&63));
+						d += (kb-(palkey[j]&63))*(kb-(palkey[j]&63));
+						if (d < bd) { bd = d; best = j; }
+					}
+					cmap[k] = best+1;
+				}
+				grid[(x*ysiz+y)*zsiz+vp->z] = cmap[k]-1;
+			}
+
+		//Pass 4: emit spans into datbuf (xoffset/xyoffset are filled on the way;
+		//xoffset[x] is the absolute mip offset of slice x, xyoffset[x][y] is
+		//relative to xoffset[x], both as read by Ken's kvxload and Slab6)
+	datlen = 0; dp = datbuf; ok = 1;
+	for(x=0;x<xsiz;x++)
+	{
+		xoff[x] = 28 + ((xsiz+1)<<2) + (xsiz*(ysiz+1)<<1) + (long)(dp-datbuf);
+		xyoff[x*(ysiz+1)] = 0;
+		for(y=0;y<ysiz;y++)
+		{
+			o = 0;
+			for(z=0;z<zsiz;)
+				if (grid[(x*ysiz+y)*zsiz+z] != 255)
+				{
+					for(spanl=0;((z+spanl)<zsiz)&&(grid[(x*ysiz+y)*zsiz+z+spanl]!=255);spanl++);
+					if (spanl > 255) { ok = 0; break; } //span length is a byte
+					*dp++ = (unsigned char)z;
+					*dp++ = (unsigned char)spanl;
+					*dp++ = 16; //gap before this span stays empty (floating object)
+					for(i=0;i<spanl;i++,dp++)
+						*dp = grid[(x*ysiz+y)*zsiz+z+i];
+					o += spanl+3; z += spanl;
+				}
+				else z++;
+			if (!ok) break;
+			if (o > 65535) { ok = 0; break; } //xyoffset entries are shorts
+			xyoff[x*(ysiz+1)+y+1] = (unsigned short)o;
+		}
+		if (!ok) break;
+	}
+	if (!ok)
+	{
+		free(hist); free(grid); free(cmap); free(xoff); free(xyoff); free(datbuf);
+		sprintf(message,"KVX not saved: model too dense for the KVX format");
+		messagetimeout = totclk+4000; return;
+	}
+	xoff[xsiz] = 28 + ((xsiz+1)<<2) + (xsiz*(ysiz+1)<<1) + (long)(dp-datbuf);
+	datlen = (long)(dp-datbuf);
+	numbytes = 24 + ((xsiz+1)<<2) + (xsiz*(ysiz+1)<<1) + datlen;
+
+	if (!(fp = fopen(filnam,"wb")))
+	{
+		free(hist); free(grid); free(cmap); free(xoff); free(xyoff); free(datbuf);
+		sprintf(message,"KVX not saved: cannot create file");
+		messagetimeout = totclk+4000; return;
+	}
+
+	i = numbytes; fwrite(&i,4,1,fp);
+	i = xsiz;    fwrite(&i,4,1,fp);
+	i = ysiz;    fwrite(&i,4,1,fp);
+	i = zsiz;    fwrite(&i,4,1,fp);
+	i = (long)(kv->xpiv*256.f); fwrite(&i,4,1,fp); //pivots: 24.8 fixed point
+	i = (long)(kv->ypiv*256.f); fwrite(&i,4,1,fp);
+	i = (long)(kv->zpiv*256.f); fwrite(&i,4,1,fp);
+	fwrite(xoff,4,xsiz+1,fp);
+	fwrite(xyoff,2,xsiz*(ysiz+1),fp);
+	fwrite(datbuf,1,datlen,fp);
+
+		//Palette: 255 used entries (6 bits per channel) + air entry, 768 bytes
+	for(i=0;i<255;i++)
+	{
+	k = palkey[i];
+	fputc((k>>12)&63,fp); fputc((k>>6)&63,fp); fputc(k&63,fp);
+	}
+	fputc(0,fp); fputc(0,fp); fputc(0,fp); //entry 255 = air
+	fclose(fp);
+
+	free(hist); free(grid); free(cmap); free(xoff); free(xyoff); free(datbuf);
+	sprintf(message,"KVX saved (%ld colors): %s",ncol,filnam);
+	messagetimeout = totclk+4000;
+}
+
 void doframe ()
 {
 	vx5sprite tempspr;
@@ -3613,7 +3780,31 @@ void doframe ()
 			else { if ((!oe) || (totclk >= nclke)) { if (vx5.currad < 64) { vx5.currad++; if (backedup >= 0) { voxrestore(); voxredraw(); } sprintf(message,"Brush radius: %d",(long)vx5.currad); messagetimeout = totclk+4000; } nclke = totclk + ((!oe) ? 300 : 100); } }
 			oe = 1; } else { oe = 0; nclke = 0; } }
 		//F: insert .KV6/.KVX/.VOX file (flash functionality removed)
-		if (keystatus[0x21]) { keystatus[0x21] = 0; keystatus[0x16] = 1; }
+		//MODERN: L.Shift+F = save the floating object under the cursor to a
+		//.KVX file (vanilla F7 = save to .KV6 still works unchanged)
+		if ((keystatus[0x2a]) && (keystatus[0x21]))
+		{
+			keystatus[0x21] = 0;
+			if (hind)
+			{
+				vx5sprite tspr;
+				checkfloatinbox(hit.x,hit.y,hit.z,hit.x,hit.y,hit.z);
+
+				startfalls();
+				for(i=vx5.flstnum-1;i>=0;i--)
+					if (vx5.flstcnt[i].userval == -1) //New piece
+						if (meltfall(&tspr,i,0))
+						{
+							ddflip2gdi(); fileselectnam[0] = 0;
+							if (v = (char *)savefileselect("SAVE KVX file AS...","*.KVX\0*.kvx\0All files (*.*)\0*.*\0\0","KVX"))
+								MODERNsavekvx(v,(kv6data *)tspr.voxnum);
+							free(tspr.voxnum);
+							break;
+						}
+				finishfalls();
+			}
+		}
+		else if (keystatus[0x21]) { keystatus[0x21] = 0; keystatus[0x16] = 1; }
 		//C: select .PNG texture file (old V function)
 		if (keystatus[0x2e]) { keystatus[0x2e] = 0; keystatus[0x2f] = 1; }
 		//V: paint selected .PNG onto map, projected like current view (old P)

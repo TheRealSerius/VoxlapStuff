@@ -79,6 +79,15 @@ The camera starts hovering above the center of the floor.
 | Shift + Right click | Delete that sphere                                                                                             | -                                          |
 
 
+### Extensible box (EDIT mode)
+
+Left click places a 1-voxel block, right click removes one: this initial voxel  
+becomes an **extensible box**. While it is live (blinking), the arrow keys and  
+Right Shift / Right Ctrl extend it one voxel at a time: one voxel becomes a  
+line, a line becomes a plane, a plane becomes a volume.  
+The box is validated automatically by the next mouse action (or press \\ to  
+discard it). Backspace undoes it like any other edit.
+
 ### Brush size
 
 

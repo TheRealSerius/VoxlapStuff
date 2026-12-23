@@ -4806,6 +4806,15 @@ int WINAPI WinMain (HINSTANCE hinst, HINSTANCE hpinst, LPSTR cmdline, int ncmdsh
 	long i, j, k, inquote, argc;
 	char *argv[MAX_PATH>>1];
 
+	//MODERN: declare DPI awareness. On scaled displays (125%/150%) Windows otherwise
+	//lies about window sizes: the DirectDraw blit is drawn in logical pixels while
+	//the client area is physically bigger, leaving black bands on the right/bottom.
+	{
+		typedef BOOL (WINAPI *SetProcessDPIAware_t)(void);
+		HMODULE u32 = GetModuleHandle("user32.dll");
+		if (u32) { SetProcessDPIAware_t f = (SetProcessDPIAware_t)GetProcAddress(u32,"SetProcessDPIAware"); if (f) f(); }
+	}
+
 	ghinst = hinst; ghpinst = hpinst; gcmdline = cmdline; gncmdshow = ncmdshow;
 
 	cputype = getcputype();

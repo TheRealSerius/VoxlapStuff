@@ -4498,6 +4498,23 @@ long CALLBACK WindowProc (HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
 	if (peekwindowproc) { mx = peekwindowproc(hwnd,msg,wParam,lParam); if (mx >= 0) return(mx); }
 	switch (msg)
 	{
+		case WM_GETMINMAXINFO:
+			//MODERN: cap the window so the client area never exceeds the engine's
+			//maximum framebuffer (1024x768 = MAXXDIM/MAXYDIM in voxlap5.h). The
+			//windowed blit is 1:1 and voxlap5's static tables (ylookup etc.) are
+			//sized to those limits; capping here guarantees client == render
+			//surface, which also removes the black bands seen when the window
+			//was larger than the rendered image.
+			if (!fullscreen)
+			{
+				MINMAXINFO *mmi = (MINMAXINFO *)lParam;
+				RECT rc; rc.left = rc.top = 0; rc.right = 1024; rc.bottom = 768;
+				AdjustWindowRect(&rc,progwndflags,0);
+				mmi->ptMaxSize.x = mmi->ptMaxTrackSize.x = rc.right-rc.left;
+				mmi->ptMaxSize.y = mmi->ptMaxTrackSize.y = rc.bottom-rc.top;
+				return(0);
+			}
+			break;
 		case WM_SYSCOMMAND:
 			if ((wParam == SC_KEYMENU) || (wParam == SC_HOTKEY)) return(0);
 			break;

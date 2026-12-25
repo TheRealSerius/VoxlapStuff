@@ -246,6 +246,8 @@ Scroll lock     Panic Quit (DOS version only): Use to escape from lock-ups.
 
 ALT+F2          Load .VXL map.
 ALT+F3          Save .VXL map. (NOTE: Use F3 to save .SXL separately)
+                   Pick .NGMAP as the type to export a compressed map (needs
+                   ngmap.exe next to voxed.exe). Voxed does not load .NGMAP.
 F3              Save .SXL file. (Game data: sky, sprite locations, etc...)
 F5              Load new sky from file.
 F6              Edit global user string (stored in .SXL files)

@@ -64,6 +64,15 @@ jobs:
           if errorlevel 1 exit /b 1
           echo BUILD OK>> "%LOG%"
 
+      - name: Compile ngmap.exe (64-bit, saves maps as .ngmap)
+        shell: cmd
+        run: |
+          set LOG=%GITHUB_WORKSPACE%\build.log
+          call "%VCINSTALLDIR%\Auxiliary\Build\vcvarsall.bat" x64 >> "%LOG%" 2>&1
+          if errorlevel 1 exit /b 1
+          cl /O2 /EHsc /MT /DNGMAP_NO_ZLIB /Itools\ngmap /Fe:ngmap.exe tools\ngmap\ngmap_cli.c tools\ngmap\ngmap\ngmap.cpp tools\ngmap\ngmap\vxl.cpp tools\ngmap\ngmap\jpge.cpp tools\ngmap\zstd\zstd.c >> "%LOG%" 2>&1
+          if errorlevel 1 exit /b 1
+
       - name: Upload build log on failure
         if: failure()
         uses: actions/upload-artifact@v4
@@ -79,6 +88,7 @@ jobs:
             "ASSET_NAME=[$env:ASSET_NAME]" | Out-File -Append releaselog.txt
             New-Item -ItemType Directory -Path 'pkg/Maps' -Force | Out-Null
             Copy-Item 'voxed.exe' 'pkg/'
+            Copy-Item 'ngmap.exe' 'pkg/'
             Copy-Item 'voxdata.zip' 'pkg/'
             Copy-Item 'README.md' 'pkg/'
             Copy-Item 'Maps/Ghost_Town.vxl' 'pkg/Maps/'

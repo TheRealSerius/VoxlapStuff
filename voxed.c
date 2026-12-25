@@ -594,6 +594,56 @@ static char *savefileselect (char *mess, char *spec, char *defext)
 	fileselect1stcall = 0; //Let windows remember directory after 1st call
 	if (!GetSaveFileName(&ofn)) return(0); else return(fileselectnam);
 }
+
+	//Returns 1 if the file name ends in .ngmap
+static long isngmapname (const char *nam)
+{
+	long i = strlen(nam);
+	return((i > 6) && (!stricmp(&nam[i-6],".ngmap")));
+}
+
+	//Saves the map as .ngmap (compressed, any size up to 2048x2048x256): writes a
+	//temporary .vxl and has ngmap.exe (next to voxed.exe, see tools/ngmap) pack it.
+	//It is a program of its own because packing a 2048 map needs about 1GB, more
+	//than this 32-bit process has left. Returns 1 if the .ngmap was written.
+static long savengmap (const char *savfilnam, dpoint3d *ipo, dpoint3d *ist, dpoint3d *ihe, dpoint3d *ifo)
+{
+	STARTUPINFO si;
+	PROCESS_INFORMATION pi;
+	HCURSOR ocurs;
+	DWORD exitcode = 1;
+	char exenam[MAX_PATH+16], tmpnam[MAX_PATH+16], cmd[MAX_PATH*3+64];
+	long i;
+
+	i = GetModuleFileName(0,exenam,MAX_PATH);
+	if ((i <= 0) || (i >= MAX_PATH)) return(0);
+	while ((i > 0) && (exenam[i-1] != '\\')) i--;
+	strcpy(&exenam[i],"ngmap.exe");
+	if (GetFileAttributes(exenam) == 0xffffffff)
+	{
+		MessageBox(ghwnd,"ngmap.exe was not found next to voxed.exe","VOXED",MB_OK);
+		return(0);
+	}
+
+	if (strlen(savfilnam) >= MAX_PATH) return(0);
+	strcpy(tmpnam,savfilnam); strcat(tmpnam,".tmp.vxl");
+	ocurs = SetCursor(LoadCursor(0,IDC_WAIT));
+	if (savevxl(tmpnam,ipo,ist,ihe,ifo))
+	{
+		sprintf(cmd,"\"%s\" encode \"%s\" \"%s\" 100",exenam,tmpnam,savfilnam); //100: colors exact, or 1 step off
+		memset(&si,0,sizeof(si)); si.cb = sizeof(si);
+		if (CreateProcess(exenam,cmd,0,0,0,CREATE_NO_WINDOW,0,0,&si,&pi))
+		{
+			WaitForSingleObject(pi.hProcess,INFINITE);
+			if (!GetExitCodeProcess(pi.hProcess,&exitcode)) exitcode = 1;
+			CloseHandle(pi.hThread); CloseHandle(pi.hProcess);
+		}
+	}
+	DeleteFile(tmpnam);
+	SetCursor(ocurs);
+	if (exitcode) MessageBox(ghwnd,"Could not save the .ngmap file","VOXED",MB_OK);
+	return(!exitcode);
+}
 #endif
 
 //------------------------- file select code begins --------------------------
@@ -4978,8 +5028,11 @@ void doframe ()
 
 			wsprintf(snotbuf,"Save .VXL before loading new file?");
 			if (MessageBox(ghwnd,snotbuf,"VOXED",MB_YESNO) == IDYES)
-				if (v = (char *)savefileselect("SAVE VXL file AS...","*.VXL\0*.vxl\0All files (*.*)\0*.*\0\0","VXL"))
-					savevxl(v,&ipos,&istr,&ihei,&ifor);
+				if (v = (char *)savefileselect("SAVE VXL file AS...","*.VXL\0*.vxl\0*.NGMAP (compressed)\0*.ngmap\0All files (*.*)\0*.*\0\0","VXL"))
+				{
+					if (isngmapname(v)) savengmap(v,&ipos,&istr,&ihei,&ifor);
+					else savevxl(v,&ipos,&istr,&ihei,&ifor);
+				}
 
 			wsprintf(snotbuf,"Save .SXL before loading new file?");
 			if (MessageBox(ghwnd,snotbuf,"VOXED",MB_YESNO) == IDYES)
@@ -5025,10 +5078,14 @@ void doframe ()
 #else
 			keystatus[0x38] = keystatus[0xb8] = 0;
 			ddflip2gdi(); strcpy(fileselectnam,vxlfilnam);
-			if (v = (char *)savefileselect("SAVE VXL file AS...","*.VXL\0*.vxl\0All files (*.*)\0*.*\0\0","VXL"))
+			if (v = (char *)savefileselect("SAVE VXL file AS...","*.VXL\0*.vxl\0*.NGMAP (compressed)\0*.ngmap\0All files (*.*)\0*.*\0\0","VXL"))
 			{
-				strcpy(vxlfilnam,v);
-				savevxl(vxlfilnam,&ipos,&istr,&ihei,&ifor);
+				if (isngmapname(v)) savengmap(v,&ipos,&istr,&ihei,&ifor); //an export: vxlfilnam stays
+				else
+				{
+					strcpy(vxlfilnam,v);
+					savevxl(vxlfilnam,&ipos,&istr,&ihei,&ifor);
+				}
 				//savesxl(sxlfilnam);
 			}
 #endif

@@ -630,7 +630,7 @@ static long savengmap (const char *savfilnam, dpoint3d *ipo, dpoint3d *ist, dpoi
 	ocurs = SetCursor(LoadCursor(0,IDC_WAIT));
 	if (savevxl(tmpnam,ipo,ist,ihe,ifo))
 	{
-		sprintf(cmd,"\"%s\" encode \"%s\" \"%s\" 100",exenam,tmpnam,savfilnam); //100: every color exact
+		sprintf(cmd,"\"%s\" encode \"%s\" \"%s\" 100",exenam,tmpnam,savfilnam); //100: colors exact, or 1 step off
 		memset(&si,0,sizeof(si)); si.cb = sizeof(si);
 		if (CreateProcess(exenam,cmd,0,0,0,CREATE_NO_WINDOW,0,0,&si,&pi))
 		{

@@ -10,8 +10,8 @@ ngmap.exe encode Maps\Ghost_Town_2048.vxl Ghost_Town_2048.ngmap 100
 ngmap.exe decode Ghost_Town_2048.ngmap back.vxl voxlap
 ```
 
-The last number is the quality: 100 keeps every colour exactly and is what
-Voxed uses. Lower values (80 by default) make smaller files with approximate
+The last number is the quality: 100 keeps every colour within one step per
+channel (usually exactly) and is what Voxed uses. Lower values (80 by default) make smaller files with approximate
 colours. `voxlap` writes the 2048x2048 header Voxed loads. The camera is not stored in
 an `.ngmap`: a decoded map starts over the middle.
 

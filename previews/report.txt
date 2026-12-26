@@ -1,0 +1,11 @@
+mapgen report
+seed: 12345
+height z: min=71 max=247 (water level z=215)
+biome plains   : 1084881 columns (25.9%)
+biome city     : 589874 columns (14.1%)
+biome military : 465703 columns (11.1%)
+biome mountains: 644824 columns (15.4%)
+biome marsh    : 535644 columns (12.8%)
+biome village  : 416665 columns (9.9%)
+biome sea      : 456713 columns (10.9%)
+total time: 2.9s

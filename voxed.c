@@ -3006,6 +3006,34 @@ static long MODERNrepeat (long btn, long held, long fast) //btn: 1 = left, 2 = r
 	//KVX allows only 255 colors: the 255 most frequent quantized colors
 	//(MODERNPALQ, 6 bits per channel) are kept and every other color is
 	//remapped to the closest kept color.
+	//MODERN: keep the camera out of solid voxels when a map is loaded.
+	//A .VXL stores its camera position: if that position is inside terrain
+	//(saved while clipped into geometry, or valid on another map), the
+	//reloaded view is pitch black. When the stored camera is not in air,
+	//put it back above the terrain top of its column (same convention as
+	//the defcam() of tools/vxl_tile.py). Orientation is left untouched.
+static void MODERNsafecam (dpoint3d *ipo)
+{
+	long x, y, z, top;
+	if ((ipo->x >= 0) && (ipo->y >= 0) && (ipo->z >= 0))
+	{
+		x = (long)ipo->x; y = (long)ipo->y; z = (long)ipo->z;
+		if (((unsigned long)x < VSID) && ((unsigned long)y < VSID) &&
+				((unsigned long)z < MAXZDIM) && (!getcube(x,y,z)))
+			return; //stored camera is in air: keep it exactly as saved
+	}
+	x = (long)ipo->x; y = (long)ipo->y;
+	if ((ipo->x < 0) || (ipo->y < 0) ||
+			((unsigned long)x >= VSID) || ((unsigned long)y >= VSID))
+		{ x = VSID>>1; y = VSID>>1; } //outside the map: use the center column
+	for(top=0;top<MAXZDIM;top++) if (getcube(x,y,top)) break;
+	if (top >= MAXZDIM) z = 32; //empty column: hover mid-air
+	else { z = top-6; if (z < 2) z = 2; } //hover 6 voxels above terrain top
+	while ((z < MAXZDIM-1) && (getcube(x,y,z))) z++; //safety: never in solid
+	ipo->x = (double)x+0.5; ipo->y = (double)y+0.5; ipo->z = (double)z;
+	sprintf(message,"Camera replaced above ground (was inside solid)");
+	messagetimeout = totclk+4000;
+}
 void MODERNsavekvx (const char *filnam, kv6data *kv)
 {
 	FILE *fp;
@@ -4970,6 +4998,7 @@ void doframe ()
 		{
 #ifndef _WIN32
 			loadvxl(vxlfilnam,&ipos,&istr,&ihei,&ifor);
+			MODERNsafecam(&ipos);
 			ftol(ipos.x-.5,&lipos.x);
 			ftol(ipos.y-.5,&lipos.y);
 			ftol(ipos.z-.5,&lipos.z);
@@ -5006,6 +5035,7 @@ void doframe ()
 				if (loadvxl(v,&ipos,&istr,&ihei,&ifor))
 				{
 					initsxl(); //IS THIS A GOOD IDEA?
+					MODERNsafecam(&ipos);
 					strcpy(vxlfilnam,v);
 					ftol(ipos.x-.5,&lipos.x);
 					ftol(ipos.y-.5,&lipos.y);
@@ -5711,6 +5741,7 @@ long initapp (long argc, char **argv)
 		//save/load (Alt-F2) and sky (F5) menus.
 		initsxl();
 	}
+	MODERNsafecam(&ipos);
 	fixanglemode();
 	setsideshades(0,28,8,24,12,12);
 

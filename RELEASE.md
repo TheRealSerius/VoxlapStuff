@@ -1,17 +1,28 @@
-# Voxed Modern v1.2.1
+# Voxed Modern v1.3
 
-Everything ships in a single archive: `Voxed_Modern_v1.2.1.zip`.
+Everything ships in a single archive: `Voxed_Modern_v1.3.zip`.
 Extract it anywhere and you are ready to edit maps.
 The 2048 map ships uncompressed inside the archive (no nested zip).
 
-## What changed since v1.2
+## What changed since v1.2.1
 
-- Fixed Ghost Town 2048: the map used to be glued to the world ceiling
-  (z=0), blocking any construction above 64 voxels high. It now rests on
-  the world floor (bedrock at z=255), leaving ~200 voxels of buildable
-  sky above the terrain.
-- The map conversion tool (`tools/vxl_tile.py`) now shifts the map to the
-  floor automatically and verifies its own output before committing.
+- Resizable window: drag the edges or use the maximize button. The mouse
+  no longer locks the window borders, and the cursor stays hidden over the
+  3D view only. Default size is 75% of the work area.
+- DPI awareness: no more black bands around the view on scaled displays.
+- Larger engine limits: rendering resolution raised from 1024x768 to
+  2048x1536, and the window can grow up to that size (capped to avoid
+  black bands).
+- Left Shift+F: save a floating object as .KVX. Detach a piece of the map,
+  aim at it, press Left Shift+F and choose a filename. The saved model can
+  be re-inserted with F and opened in Slab6. The KVX 255-color limit is
+  handled by keeping the most frequent colors and remapping the rest to
+  the nearest one. Vanilla F7 (save as .KV6) is unchanged.
+- Camera safety on map load: if the camera position stored in a .VXL is
+  inside solid voxels, it is automatically replaced above the terrain
+  instead of showing a black screen.
+- Ghost Town 2048 updated: a skyscraper now showcases the new maximum
+  build height.
 
 ## Highlights
 

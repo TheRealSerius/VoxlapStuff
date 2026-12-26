@@ -1,0 +1,49 @@
+name: Build Mapgen
+on:
+  push:
+    branches: [main]
+    paths: ['mapgen/**', '.github/workflows/build-mapgen.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Setup MSVC x64 environment
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+      - name: Compile Mapgen (x64 MSVC)
+        shell: cmd
+        run: |
+          cl /std:c++17 /O2 /EHsc /W3 mapgen\mapgen.cpp /Fe:mapgen.exe
+          if errorlevel 1 exit /b 1
+      - name: Run sample generation (fixed seed)
+        shell: cmd
+        run: |
+          mapgen.exe 12345 ci_out
+          if errorlevel 1 exit /b 1
+          dir /s ci_out
+      - name: Upload mapgen.exe
+        uses: actions/upload-artifact@v4
+        with:
+          name: mapgen
+          path: mapgen.exe
+      - name: Upload sample output
+        uses: actions/upload-artifact@v4
+        with:
+          name: mapgen-sample
+          path: ci_out
+      - name: Publish previews for inspection
+        if: success()
+        shell: bash
+        run: |
+          mkdir -p previews
+          cp ci_out/preview512.png ci_out/biomes512.png ci_out/report.txt previews/
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add previews
+          git commit -m "Mapgen preview [skip ci]" || true
+          git push

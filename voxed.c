@@ -3096,10 +3096,12 @@ void MODERNsavekvx (const char *filnam, kv6data *kv)
 	for(x=0;x<xsiz;x++)
 	{
 		xoff[x] = 28 + ((xsiz+1)<<2) + (xsiz*(ysiz+1)<<1) + (long)(dp-datbuf);
+		o = 0; //CUMULATIVE bytes within slice x: setkvx gets a column's size by
+		//subtracting xyoffset[x][y] from xyoffset[x][y+1], so these must be
+		//running totals relative to xoffset[x], not per-column sizes!
 		xyoff[x*(ysiz+1)] = 0;
 		for(y=0;y<ysiz;y++)
 		{
-			o = 0;
 			for(z=0;z<zsiz;)
 				if (grid[(x*ysiz+y)*zsiz+z] != 255)
 				{
@@ -3114,7 +3116,7 @@ void MODERNsavekvx (const char *filnam, kv6data *kv)
 				}
 				else z++;
 			if (!ok) break;
-			if (o > 65535) { ok = 0; break; } //xyoffset entries are shorts
+			if (o > 65535) { ok = 0; break; } //xyoffset entries are shorts: the CUMULATIVE slice size must fit
 			xyoff[x*(ysiz+1)+y+1] = (unsigned short)o;
 		}
 		if (!ok) break;

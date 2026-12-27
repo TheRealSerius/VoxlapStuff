@@ -13,7 +13,7 @@ biome mountains: 650196 columns (15.5%)
 biome marsh    : 571978 columns (13.6%)
 biome village  : 519070 columns (12.4%)
 biome sea      : 147833 columns (3.5%)
-north ground altitude above bottom (target >=40): city min/max=38/48 land=532279; military min/max=36/126 land=450827
+north ground altitude above bottom (target >=40): city min/max=40/48 land=532279; military min/max=40/126 land=450827
 heightmap.csv: 4194304 rows (debug only; client reads map.vxl; Calc row limit is 1048576)
 roads: 6/6 routes completed
 route village-city: 1606.0 blocks, 2105 samples, max grade 0.2000
@@ -22,10 +22,10 @@ route city-marsh: 1410.3 blocks, 1916 samples, max grade 0.2000
 route marsh-village: 1316.6 blocks, 1697 samples, max grade 0.2000
 route military-mountain-lacets: 2514.5 blocks, 3312 samples, max grade 0.2000
 route coastal-mountain-marsh: 3027.8 blocks, 3935 samples, max grade 0.2000
-road columns: ground=110711 viaduct/bridge=4760 tunnel=14550 embankment=496 total=130517
-road works: mountain tunnels=13595 viaducts=3018, marsh bridges=845 embankments=496
-road width: 14.0 blocks; mountain max road altitude=135; longest land viaduct run=181.3 blocks
+road columns: ground=109652 viaduct/bridge=988 tunnel=16955 embankment=2922 total=130517
+road works: mountain tunnels=16051 viaducts=0 embankments=1887, marsh bridges=845 embankments=496
+road width: 14.0 blocks; mountain max road altitude=90; longest land viaduct run=0.0 blocks
 road max grade: 0.200000 (limit 0.20), max rise per 5 blocks=1, 5-block window violations=0
 road connectivity: 130517/130517 columns (100.00%)
 undergrounds: disabled, replacement assets pending from Simon
-total time: 10.0s
+total time: 10.1s

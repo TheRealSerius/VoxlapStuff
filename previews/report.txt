@@ -2,28 +2,28 @@ mapgen report
 seed: 12345
 height z: min=44 max=255
 land height z: min=44 max=254
-water: z=255 (lowest possible), 600300 columns (14.31%)
-water sea: 140129 (3.34%), marsh lake: 342248 (8.16%), river: 100456 (2.40%), delta: 17467 (0.42%)
-marsh core: water 342248/572159 columns (59.82%), banks 3/2/1 blocks high: 20289/44864/76664
+water: z=255 (lowest possible), 598882 columns (14.28%)
+water sea: 140129 (3.34%), marsh lake: 340728 (8.12%), river: 100558 (2.40%), delta: 17467 (0.42%)
+marsh core: water 340728/570725 columns (59.70%), banks 3/2/1 blocks high: 20481/44842/76614
 VXL color alpha: 128
-biome plains   : 1276943 columns (30.4%)
+biome plains   : 1278361 columns (30.5%)
 biome city     : 563681 columns (13.4%)
 biome military : 463743 columns (11.1%)
 biome mountains: 650196 columns (15.5%)
-biome marsh    : 572159 columns (13.6%)
-biome village  : 527453 columns (12.6%)
+biome marsh    : 570725 columns (13.6%)
+biome village  : 527469 columns (12.6%)
 biome sea      : 140129 columns (3.3%)
 roads: 6/6 routes completed
 route village-city: 1580.1 blocks, 2076 samples, max grade 0.2000
 route city-military: 1131.8 blocks, 1302 samples, max grade 0.2000
 route military-mountains: 815.1 blocks, 1112 samples, max grade 0.2000
-route city-marsh: 1199.2 blocks, 1593 samples, max grade 0.2000
-route marsh-village: 2183.5 blocks, 2722 samples, max grade 0.2000
-route coastal-mountains-marsh: 3660.0 blocks, 4627 samples, max grade 0.2000
-road columns: ground=49484 viaduct/bridge=4815 tunnel=581 embankment=153 total=55033
-road works: mountain tunnels=58 viaducts=3465, marsh bridges=23 embankments=153
+route city-marsh: 987.3 blocks, 1278 samples, max grade 0.2000
+route marsh-village: 1262.7 blocks, 1658 samples, max grade 0.2000
+route coastal-mountains-marsh: 3050.5 blocks, 3825 samples, max grade 0.2000
+road columns: ground=51040 viaduct/bridge=5305 tunnel=528 embankment=287 total=57160
+road works: mountain tunnels=58 viaducts=3465, marsh bridges=513 embankments=287
 road max grade: 0.200000 (limit 0.20), max rise per 5 blocks=1, 5-block window violations=0
-road connectivity: 55033/55033 columns (100.00%)
+road connectivity: 57160/57160 columns (100.00%)
 underground walk columns: 15950
 underground network 1: entrance 434,518 floor z=229, stairs 51 samples (dir 3)
 underground network 2: entrance 1579,469 floor z=231, stairs 48 samples (dir 7)
@@ -33,4 +33,4 @@ underground secret lab: 5882/5882 columns (100.00%), entrance=YES, clearance err
 underground mine: 3443/3443 columns (100.00%), entrance=YES, clearance errors=0
 underground independent networks: 15950/15950 columns (100.00%), entrances=3/3, air min/max=5/20, max step=1, clearance errors=0, step errors=0, floor conflicts=0
 underground navigable: YES
-total time: 9.2s
+total time: 10.4s

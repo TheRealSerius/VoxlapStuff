@@ -2,35 +2,35 @@ mapgen report
 seed: 12345
 height z: min=44 max=255
 land height z: min=44 max=254
-water: z=255 (lowest possible), 447928 columns (10.68%)
-water sea: 140104 (3.34%), marsh lake: 193622 (4.62%), river: 96793 (2.31%), delta: 17409 (0.42%)
-marsh core: water 193622/554678 columns (34.91%), banks 3/2/1 blocks high: 32324/77769/93907
+water: z=255 (lowest possible), 549061 columns (13.09%)
+water sea: 139971 (3.34%), marsh lake: 283920 (6.77%), river: 107183 (2.56%), delta: 17987 (0.43%)
+marsh core: water 283920/561104 columns (50.60%), banks 3/2/1 blocks high: 25425/57008/84627
 VXL color alpha: 128
-biome plains   : 1285206 columns (30.6%)
-biome city     : 572883 columns (13.7%)
+biome plains   : 1283658 columns (30.6%)
+biome city     : 568005 columns (13.5%)
 biome military : 463743 columns (11.1%)
 biome mountains: 650196 columns (15.5%)
-biome marsh    : 554678 columns (13.2%)
-biome village  : 527494 columns (12.6%)
-biome sea      : 140104 columns (3.3%)
+biome marsh    : 561104 columns (13.4%)
+biome village  : 527627 columns (12.6%)
+biome sea      : 139971 columns (3.3%)
 roads: 6/6 routes completed
-route village-city: 1555.2 blocks, 2058 samples, max grade 0.2000
-route city-military: 1128.9 blocks, 1291 samples, max grade 0.2000
+route village-city: 1585.4 blocks, 2096 samples, max grade 0.2000
+route city-military: 1131.8 blocks, 1302 samples, max grade 0.2000
 route military-mountains: 815.1 blocks, 1112 samples, max grade 0.2000
-route city-marsh: 1345.0 blocks, 1866 samples, max grade 0.2000
-route marsh-village: 1335.3 blocks, 1705 samples, max grade 0.2000
-route coastal-mountains-marsh: 7562.0 blocks, 9845 samples, max grade 0.2000
-road columns: ground=71467 viaduct/bridge=5426 tunnel=659 embankment=0 total=77552
-road works: mountain tunnels=58 viaducts=3465, marsh bridges=1 embankments=0
+route city-marsh: 1290.2 blocks, 1715 samples, max grade 0.2000
+route marsh-village: 1231.2 blocks, 1624 samples, max grade 0.2000
+route coastal-mountains-marsh: 3597.8 blocks, 4582 samples, max grade 0.2000
+road columns: ground=53297 viaduct/bridge=5080 tunnel=534 embankment=473 total=59384
+road works: mountain tunnels=58 viaducts=3465, marsh bridges=480 embankments=473
 road max grade: 0.200000 (limit 0.20), max rise per 5 blocks=1, 5-block window violations=0
-road connectivity: 77552/77552 columns (100.00%)
-underground walk columns: 16561
+road connectivity: 59384/59384 columns (100.00%)
+underground walk columns: 15950
 underground network 1: entrance 434,518 floor z=229, stairs 51 samples (dir 3)
-underground secret lab: no valid staircase
+underground network 2: entrance 1579,469 floor z=231, stairs 48 samples (dir 7)
 underground network 3: entrance 1544,980 floor z=233, stairs 45 samples (dir 5)
 underground metro: 6625/6625 columns (100.00%), entrance=YES, clearance errors=0
-underground secret lab: 6493/6493 columns (100.00%), entrance=NO, clearance errors=0
+underground secret lab: 5882/5882 columns (100.00%), entrance=YES, clearance errors=0
 underground mine: 3443/3443 columns (100.00%), entrance=YES, clearance errors=0
-underground independent networks: 16561/16561 columns (100.00%), entrances=2/3, air min/max=5/20, max step=1, clearance errors=0, step errors=0, floor conflicts=0
-underground navigable: NO
-total time: 6.7s
+underground independent networks: 15950/15950 columns (100.00%), entrances=3/3, air min/max=5/20, max step=1, clearance errors=0, step errors=0, floor conflicts=0
+underground navigable: YES
+total time: 10.2s

@@ -1,11 +1,14 @@
 mapgen report
 seed: 12345
-height z: min=71 max=247 (water level z=215)
-biome plains   : 1084881 columns (25.9%)
-biome city     : 589874 columns (14.1%)
-biome military : 465703 columns (11.1%)
-biome mountains: 644824 columns (15.4%)
-biome marsh    : 535644 columns (12.8%)
-biome village  : 416665 columns (9.9%)
-biome sea      : 456713 columns (10.9%)
-total time: 2.9s
+height z: min=58 max=255
+land height z: min=58 max=254
+water: z=255 (lowest possible), 465873 columns (11.11%)
+VXL color alpha: 128
+biome plains   : 1194386 columns (28.5%)
+biome city     : 576225 columns (13.7%)
+biome military : 463743 columns (11.1%)
+biome mountains: 650196 columns (15.5%)
+biome marsh    : 382321 columns (9.1%)
+biome village  : 461560 columns (11.0%)
+biome sea      : 465873 columns (11.1%)
+total time: 3.1s

@@ -44,6 +44,7 @@ static int ROAD_MAX_DELTA5 = 0;
 static double ROAD_MAX_GRADE = 0.0;
 static int ROAD_CONNECTED = 0, ROAD_TOTAL = 0;
 static int ROAD_MOUNTAIN_MAX_ALT = 0;
+static int ROAD_MAX_ALT = 0;
 static double ROAD_MAX_VIADUCT_RUN = 0.0;
 static std::vector<std::string> ROAD_REPORT;
 
@@ -334,7 +335,6 @@ static std::vector<RoadPoint> road_profile(const std::vector<int> &path, double 
     for (size_t i = 0; i < r.size(); i++) {
         const int x = road_iclamp((int)floor(r[i].x + 0.5), 0, VSID - 1);
         const int y = road_iclamp((int)floor(r[i].y + 0.5), 0, VSID - 1);
-        const int biome = ROAD_BASE_BIOME[y * VSID + x];
         // Cap the whole stamped width near northern biomes, including edges.
         bool northNear = false;
         for (int yy = std::max(0, y - 7); yy <= std::min(VSID - 1, y + 7) && !northNear; yy++)
@@ -345,11 +345,11 @@ static std::vector<RoadPoint> road_profile(const std::vector<int> &path, double 
         // Two blocks of margin keep the stamped width at z<=215 even when
         // the one-block quantization is between two allowed steps.
         if (northNear) northCap[i] = 213.0;
-        // Voxlap z grows downwards: max(z,165) limits altitude to 90. Apply
-        // it to the whole mountain route, including military/mountain overlap,
-        // and to any other route that crosses dominant mountain terrain.
-        if (mountainTunnel || biome == 3)
-            smooth[i] = std::max(smooth[i], ROAD_MOUNTAIN_TUNNEL_Z);
+        // Voxlap z grows downwards: max(z,165) limits altitude to 90.
+        // Apply it wherever terrain is high, including biome overlaps, so no
+        // ordinary route can climb over a summit outside the mountain id.
+        if (smooth[i] < ROAD_MOUNTAIN_TUNNEL_Z)
+            smooth[i] = ROAD_MOUNTAIN_TUNNEL_Z;
     }
     for (size_t i = 1; i < r.size(); i++)
         northCap[i] = std::min(northCap[i], northCap[i - 1] +
@@ -475,8 +475,11 @@ static void roads_measure_route(const std::vector<RoadPoint> &pts) {
         const int y = road_iclamp((int)floor(pts[k].y + 0.5), 0, VSID - 1);
         const int i = y * VSID + x;
         const int biome = ROAD_BASE_BIOME[i];
-        if (biome == 3 && ROAD[i])
-            ROAD_MOUNTAIN_MAX_ALT = std::max(ROAD_MOUNTAIN_MAX_ALT, 255 - ROAD_Z[i]);
+        if (ROAD[i]) {
+            const int altitude = 255 - ROAD_Z[i];
+            ROAD_MAX_ALT = std::max(ROAD_MAX_ALT, altitude);
+            if (biome == 3) ROAD_MOUNTAIN_MAX_ALT = std::max(ROAD_MOUNTAIN_MAX_ALT, altitude);
+        }
         const bool landViaduct = ROAD[i] == 2 && !ROAD_BASE_WATER[i] && biome != 4;
         if (landViaduct) {
             if (k) viaductRun += hypot(pts[k].x - pts[k - 1].x, pts[k].y - pts[k - 1].y);
@@ -659,8 +662,8 @@ static void roads_report(FILE *f) {
     fprintf(f, "road works: mountain tunnels=%d viaducts=%d embankments=%d, marsh bridges=%d embankments=%d\n",
             ROAD_MOUNTAIN_TUNNELS, ROAD_MOUNTAIN_VIADUCTS, ROAD_MOUNTAIN_EMBANKMENTS,
             ROAD_MARSH_BRIDGES, ROAD_MARSH_EMBANKMENTS);
-    fprintf(f, "road width: %.1f blocks; mountain max road altitude=%d; longest land viaduct run=%.1f blocks\n",
-            2.0 * ROAD_RADIUS, ROAD_MOUNTAIN_MAX_ALT, ROAD_MAX_VIADUCT_RUN);
+    fprintf(f, "road width: %.1f blocks; max road altitude all/mountain=%d/%d; longest land viaduct run=%.1f blocks\n",
+            2.0 * ROAD_RADIUS, ROAD_MAX_ALT, ROAD_MOUNTAIN_MAX_ALT, ROAD_MAX_VIADUCT_RUN);
     fprintf(f, "tunnel clearance: %d blocks minimum; roof/clearance errors=%d; mountain centerline=straight grid segments\n",
             ROAD_TUNNEL_CLEARANCE, ROAD_TUNNEL_CLEARANCE_ERRORS);
     fprintf(f, "road max grade: %.6f (limit %.2f), max rise per 5 blocks=%d, 5-block window violations=%d\n",

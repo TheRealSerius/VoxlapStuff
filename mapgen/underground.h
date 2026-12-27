@@ -23,7 +23,7 @@ static unsigned char *UG_OK = NULL;      // walkable clearance verified
 static std::vector<UgColumn> UG_COLS;
 static std::vector<std::string> UG_REPORT;
 static int UG_WALK_TOTAL = 0, UG_WALK_REACHED = 0, UG_CLEARANCE_ERRORS = 0;
-static int UG_MAX_STEP = 0, UG_HUBS_REACHED = 0, UG_CONFLICTS = 0;
+static int UG_MAX_STEP = 0, UG_HUBS_REACHED = 0, UG_CONFLICTS = 0, UG_STEP_ERRORS = 0;
 static int UG_CONNECTED = 0;
 static int UG_HUB[3] = { -1, -1, -1 };
 static int UG_ENTRANCE[3][3] = { { 0, 0, 0 }, { 0, 0, 0 }, { 0, 0, 0 } };
@@ -87,7 +87,9 @@ static void ug_cut(int i, int z0, int z1) {
 static void ug_walk(int i, int floorZ, unsigned color, int kind) {
     ug_cut(i, floorZ - 4, floorZ - 1);
     UgColumn &c = ug_column_for(i);
-    if (c.walk && c.floorZ != floorZ) UG_CONFLICTS++;
+    // Overlap between successive stamps of the same staircase is normal.
+    // Only different networks crossing at incompatible floors are conflicts.
+    if (c.walk && c.floorZ != floorZ && c.kind != kind) UG_CONFLICTS++;
     c.floorZ = floorZ;
     c.color = color;
     c.kind = (unsigned char)kind;
@@ -167,6 +169,10 @@ static bool ug_build_stairs(int hub, int variant, int network) {
                 for (int xx = -1; xx <= 1; xx++) {
                     const int i = (y + yy) * VSID + x + xx;
                     if (WATER[i] || ROAD[i] || H[i] > floorZ) { ok = false; break; }
+                    if (distance > 18.0) {
+                        UgColumn *existing = ug_find_column(i);
+                        if (existing && existing->walk) { ok = false; break; }
+                    }
                 }
             if (!ok) break;
             UgStairPoint p = { x, y, floorZ };
@@ -230,8 +236,8 @@ static void ug_build_mine(int hub) {
     const int x = hub % VSID, y = hub / VSID;
     const unsigned c = 0x8a6848;
     ug_room(x, y, 12, 9, 245, UG_FLOOR, c, 3);
-    for (int d = 0; d < 7; d++) {
-        const double a = (3.14159265358979323846 * 2.0 * d / 7.0)
+    for (int d = 0; d < 5; d++) {
+        const double a = (3.14159265358979323846 * 2.0 * d / 5.0)
                        + (double)(ug_rng() % 1000) / 5000.0;
         const int len = 85 + (int)(ug_rng() % 65);
         const int bend = (int)(ug_rng() % 41) - 20;
@@ -342,13 +348,15 @@ static void underground_generate(unsigned int sd) {
     ug_build_metro(UG_HUB[0]);
     ug_build_lab(UG_HUB[1]);
     ug_build_mine(UG_HUB[2]);
+    ug_connect(UG_HUB[0], UG_HUB[1], "metro-lab");
+    ug_connect(UG_HUB[1], UG_HUB[2], "lab-mine");
+    // Stairs are carved last and may not reuse an existing gallery outside
+    // the central room: this prevents conflicting floor heights at crossings.
     for (int n = 0; n < 3; n++)
         if (!ug_build_stairs(UG_HUB[n], n * 3 + 1, n)) {
             char buf[256]; snprintf(buf, sizeof(buf), "underground %s: no valid staircase", names[n]);
             UG_REPORT.push_back(buf);
         }
-    ug_connect(UG_HUB[0], UG_HUB[1], "metro-lab");
-    ug_connect(UG_HUB[1], UG_HUB[2], "lab-mine");
 
     // Entrances can open a trench in the original surface. Recompute the actual
     // top solid voxel so top.png and heightmap.csv remain truthful.
@@ -384,6 +392,22 @@ static void underground_generate(unsigned int sd) {
         if (ug_walk_clearance(i)) UG_OK[i] = 1;
         else UG_CLEARANCE_ERRORS++;
     }
+    // Check every adjacent pair, including edges the flood-fill need not use.
+    for (size_t k = 0; k < UG_COLS.size(); k++) {
+        const int i = UG_COLS[k].index;
+        if (!UG_OK[i]) continue;
+        const int x = i % VSID, y = i / VSID;
+        const int nb[2] = { x < VSID - 1 ? i + 1 : -1, y < VSID - 1 ? i + VSID : -1 };
+        for (int d = 0; d < 2; d++) {
+            const int j = nb[d];
+            if (j < 0 || !UG_OK[j]) continue;
+            UgColumn *a = ug_find_column(i), *b = ug_find_column(j);
+            if (!a || !b || !a->walk || !b->walk) continue;
+            const int step = abs(a->floorZ - b->floorZ);
+            UG_MAX_STEP = std::max(UG_MAX_STEP, step);
+            if (step > 1) UG_STEP_ERRORS++;
+        }
+    }
     if (UG_HUB[0] >= 0 && UG_OK[UG_HUB[0]]) {
         seen[UG_HUB[0]] = 1; queue.push_back(UG_HUB[0]);
     }
@@ -406,9 +430,11 @@ static void underground_generate(unsigned int sd) {
     }
     for (int n = 0; n < 3; n++) if (UG_HUB[n] >= 0 && seen[UG_HUB[n]]) UG_HUBS_REACHED++;
     UG_CONNECTED = UG_WALK_TOTAL > 0 && UG_WALK_REACHED == UG_WALK_TOTAL
-                && UG_CLEARANCE_ERRORS == 0 && UG_HUBS_REACHED == 3 && UG_CONFLICTS == 0;
-    printf("underground: %d/%d walk columns, hubs %d/3, clearance errors %d, conflicts %d\n",
-           UG_WALK_REACHED, UG_WALK_TOTAL, UG_HUBS_REACHED, UG_CLEARANCE_ERRORS, UG_CONFLICTS);
+                && UG_CLEARANCE_ERRORS == 0 && UG_HUBS_REACHED == 3
+                && UG_CONFLICTS == 0 && UG_STEP_ERRORS == 0;
+    printf("underground: %d/%d walk columns, hubs %d/3, clearance errors %d, step errors %d, conflicts %d\n",
+           UG_WALK_REACHED, UG_WALK_TOTAL, UG_HUBS_REACHED, UG_CLEARANCE_ERRORS,
+           UG_STEP_ERRORS, UG_CONFLICTS);
 }
 
 static void underground_write_debug(const char *path) {
@@ -441,9 +467,9 @@ static void underground_write_debug(const char *path) {
 static void underground_report(FILE *f) {
     fprintf(f, "underground walk columns: %d\n", UG_WALK_TOTAL);
     for (size_t i = 0; i < UG_REPORT.size(); i++) fprintf(f, "%s\n", UG_REPORT[i].c_str());
-    fprintf(f, "underground connectivity: %d/%d columns (%.2f%%), hubs=%d/3, max step=%d, clearance errors=%d, floor conflicts=%d\n",
+    fprintf(f, "underground connectivity: %d/%d columns (%.2f%%), hubs=%d/3, max step=%d, clearance errors=%d, step errors=%d, floor conflicts=%d\n",
             UG_WALK_REACHED, UG_WALK_TOTAL,
             UG_WALK_TOTAL ? 100.0 * UG_WALK_REACHED / UG_WALK_TOTAL : 0.0,
-            UG_HUBS_REACHED, UG_MAX_STEP, UG_CLEARANCE_ERRORS, UG_CONFLICTS);
+            UG_HUBS_REACHED, UG_MAX_STEP, UG_CLEARANCE_ERRORS, UG_STEP_ERRORS, UG_CONFLICTS);
     fprintf(f, "underground navigable: %s\n", UG_CONNECTED ? "YES" : "NO");
 }

@@ -2,30 +2,35 @@ mapgen report
 seed: 12345
 height z: min=44 max=255
 land height z: min=44 max=254
-water: z=255 (lowest possible), 417488 columns (9.95%)
+water: z=255 (lowest possible), 447928 columns (10.68%)
+water sea: 140104 (3.34%), marsh lake: 193622 (4.62%), river: 96793 (2.31%), delta: 17409 (0.42%)
+marsh core: water 193622/554678 columns (34.91%), banks 3/2/1 blocks high: 32324/77769/93907
 VXL color alpha: 128
-biome plains   : 1194386 columns (28.5%)
-biome city     : 576383 columns (13.7%)
+biome plains   : 1285206 columns (30.6%)
+biome city     : 572883 columns (13.7%)
 biome military : 463743 columns (11.1%)
 biome mountains: 650196 columns (15.5%)
-biome marsh    : 430548 columns (10.3%)
-biome village  : 461560 columns (11.0%)
-biome sea      : 417488 columns (10.0%)
-roads: 5/5 routes completed
-route village-city: 1545.8 blocks, 2044 samples, max grade 0.2000
+biome marsh    : 554678 columns (13.2%)
+biome village  : 527494 columns (12.6%)
+biome sea      : 140104 columns (3.3%)
+roads: 6/6 routes completed
+route village-city: 1555.2 blocks, 2058 samples, max grade 0.2000
 route city-military: 1128.9 blocks, 1291 samples, max grade 0.2000
 route military-mountains: 815.1 blocks, 1112 samples, max grade 0.2000
-route city-marsh: 773.6 blocks, 968 samples, max grade 0.2000
-route marsh-village: 998.5 blocks, 1419 samples, max grade 0.2000
-road columns: ground=34903 viaduct=783 tunnel=0 total=35686
+route city-marsh: 1345.0 blocks, 1866 samples, max grade 0.2000
+route marsh-village: 1335.3 blocks, 1705 samples, max grade 0.2000
+route coastal-mountains-marsh: 7562.0 blocks, 9845 samples, max grade 0.2000
+road columns: ground=71467 viaduct/bridge=5426 tunnel=659 embankment=0 total=77552
+road works: mountain tunnels=58 viaducts=3465, marsh bridges=1 embankments=0
 road max grade: 0.200000 (limit 0.20), max rise per 5 blocks=1, 5-block window violations=0
-road connectivity: 35686/35686 columns (100.00%)
-underground walk columns: 16215
-underground connector metro-lab: 66 grid points
-underground connector lab-mine: 33 grid points
-underground network 1: entrance 438,514 floor z=229, stairs 47 samples (dir 3)
-underground network 2: entrance 1575,473 floor z=231, stairs 44 samples (dir 7)
-underground network 3: entrance 1631,981 floor z=231, stairs 44 samples (dir 7)
-underground connectivity: 16215/16215 columns (100.00%), hubs=3/3, max step=1, clearance errors=0, step errors=0, floor conflicts=0
-underground navigable: YES
-total time: 5.1s
+road connectivity: 77552/77552 columns (100.00%)
+underground walk columns: 16561
+underground network 1: entrance 434,518 floor z=229, stairs 51 samples (dir 3)
+underground secret lab: no valid staircase
+underground network 3: entrance 1544,980 floor z=233, stairs 45 samples (dir 5)
+underground metro: 6625/6625 columns (100.00%), entrance=YES, clearance errors=0
+underground secret lab: 6493/6493 columns (100.00%), entrance=NO, clearance errors=0
+underground mine: 3443/3443 columns (100.00%), entrance=YES, clearance errors=0
+underground independent networks: 16561/16561 columns (100.00%), entrances=2/3, air min/max=5/20, max step=1, clearance errors=0, step errors=0, floor conflicts=0
+underground navigable: NO
+total time: 6.7s

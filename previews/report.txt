@@ -26,9 +26,9 @@ route military-mountain-lacets: 2659.1 blocks, 2703 samples, max grade 0.2000
 route coastal-mountain-marsh-industrial: 3825.5 blocks, 4936 samples, max grade 0.2000
 road columns: ground=118677 viaduct/bridge=1251 tunnel=13046 embankment=1400 total=134374
 road works: mountain tunnels=12594 viaducts=0 embankments=645, marsh bridges=1042 embankments=430
-road width: 14.0 blocks; mountain max road altitude=90; longest land viaduct run=0.0 blocks
+road width: 14.0 blocks; max road altitude all/mountain=90/90; longest land viaduct run=0.0 blocks
 tunnel clearance: 9 blocks minimum; roof/clearance errors=0; mountain centerline=straight grid segments
 road max grade: 0.200000 (limit 0.20), max rise per 5 blocks=1, 5-block window violations=0
 road connectivity: 134374/134374 columns (100.00%)
 undergrounds: disabled, replacement assets pending from Simon
-total time: 7.0s
+total time: 10.7s

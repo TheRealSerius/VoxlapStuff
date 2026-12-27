@@ -26,13 +26,15 @@ struct RoadOverlay {
     std::vector<RoadInterval> add, cut;
     int roadZ;
     unsigned roadColor;
-    RoadOverlay() : roadZ(0), roadColor(0) {}
+    unsigned groundColor;
+    RoadOverlay() : roadZ(0), roadColor(0), groundColor(0) {}
 };
 static std::vector<RoadOverlay> ROAD_OV;
 
 static int ROAD_ROUTES_OK = 0, ROAD_ROUTES_TOTAL = 0;
 static int ROAD_COUNTS[4] = { 0, 0, 0, 0 };
 static int ROAD_GRADE_VIOLATIONS = 0;
+static int ROAD_MAX_DELTA5 = 0;
 static double ROAD_MAX_GRADE = 0.0;
 static int ROAD_CONNECTED = 0, ROAD_TOTAL = 0;
 static std::vector<std::string> ROAD_REPORT;
@@ -95,6 +97,7 @@ static unsigned road_color_xy(int x, int y, int z) {
     if (id) {
         RoadOverlay &ov = ROAD_OV[id - 1];
         if (z == ov.roadZ && road_solid_xy(x, y, z)) return ov.roadColor;
+        if (z == H[i] && ov.groundColor) return ov.groundColor;
         for (size_t k = 0; k < ov.add.size(); k++)
             if (z >= ov.add[k].z0 && z <= ov.add[k].z1) return ov.add[k].color;
     }
@@ -283,33 +286,46 @@ static std::vector<RoadPoint> road_profile(const std::vector<int> &path, double 
         for (int j = a; j <= b; j++) sum += r[j].z;
         smooth[i] = sum / (b - a + 1);
     }
-    // Integer profile constrained against every previous point. This proves
-    // |dz| <= floor(ds/5), including zero change for every distance below 5.
-    for (size_t i = 0; i < r.size(); i++) {
+    // Quantize as one-block steps separated by at least five blocks. Comparing
+    // every pair closer than five blocks would incorrectly forbid any step and
+    // force the whole route to remain perfectly flat.
+    int current = road_iclamp((int)floor(smooth[0] + 0.5), 1, Z_LAND_MAX);
+    double lastChange = 0.0;
+    r[0].iz = current;
+    for (size_t i = 1; i < r.size(); i++) {
         int desired = road_iclamp((int)floor(smooth[i] + 0.5), 1, Z_LAND_MAX);
-        for (size_t j = 0; j < i; j++) {
-            const double ds = r[i].s - r[j].s;
-            const int allowed = (int)floor(ds / 5.0 + 1e-9);
-            desired = road_iclamp(desired, r[j].iz - allowed, r[j].iz + allowed);
+        desired = road_iclamp(desired, current - 1, current + 1);
+        if (desired != current && r[i].s - lastChange >= 5.0) {
+            current = desired;
+            lastChange = r[i].s;
         }
-        r[i].iz = desired;
+        r[i].iz = current;
     }
-    // Independent verification of every pair, not just adjacent samples.
+
+    // Verify exact five-block windows on the stepped profile, both at samples
+    // and between samples. A rise of one block per window gives grade 0.2.
     *routeMaxGrade = 0.0;
+    int routeMaxDelta5 = 0;
     for (size_t i = 0; i < r.size(); i++) {
-        for (size_t j = 0; j < i; j++) {
-            const double ds = r[i].s - r[j].s;
-            if (ds <= 0.0) continue;
-            const int dz = abs(r[i].iz - r[j].iz);
-            const int allowed = (int)floor(ds / 5.0 + 1e-9);
-            if (dz > allowed) ROAD_GRADE_VIOLATIONS++;
-            if (dz > 0) {
-                const double grade = dz / ds;
-                if (grade > *routeMaxGrade) *routeMaxGrade = grade;
-                if (grade > ROAD_MAX_GRADE) ROAD_MAX_GRADE = grade;
+        for (int part = 0; part < 2; part++) {
+            if (part == 1 && i + 1 == r.size()) continue;
+            const double end = part == 0 ? r[i].s : (r[i].s + r[i + 1].s) * 0.5;
+            if (end < 5.0) continue;
+            const double start = end - 5.0;
+            size_t lo = 0, hi = r.size();
+            while (lo < hi) {
+                const size_t mid = (lo + hi) / 2;
+                if (r[mid].s <= start) lo = mid + 1; else hi = mid;
             }
+            if (lo == 0) continue;
+            const int dz = abs(r[i].iz - r[lo - 1].iz);
+            routeMaxDelta5 = std::max(routeMaxDelta5, dz);
+            if (dz > 1) ROAD_GRADE_VIOLATIONS++;
         }
     }
+    *routeMaxGrade = routeMaxDelta5 / 5.0;
+    ROAD_MAX_GRADE = std::max(ROAD_MAX_GRADE, *routeMaxGrade);
+    ROAD_MAX_DELTA5 = std::max(ROAD_MAX_DELTA5, routeMaxDelta5);
     return r;
 }
 
@@ -350,6 +366,7 @@ static void roads_stamp(const std::vector<RoadPoint> &pts) {
                     RoadOverlay &ov = road_overlay_for(i);
                     ov.roadZ = rz;
                     ov.roadColor = asphalt;
+                    ov.groundColor = ROAD_BASE_TOP[i];
                     RoadInterval deck = { rz, rz + 1, road_rgb(105, 105, 100) };
                     ov.add.push_back(deck);
                     // Slim pillars every 18 blocks on the centerline.
@@ -362,6 +379,7 @@ static void roads_stamp(const std::vector<RoadPoint> &pts) {
                     RoadOverlay &ov = road_overlay_for(i);
                     ov.roadZ = rz;
                     ov.roadColor = asphalt;
+                    ov.groundColor = ROAD_BASE_TOP[i];
                     RoadInterval air = { rz - 4, rz - 1, 0 }; // 4-block clearance
                     ov.cut.push_back(air);
                     TOP[i] = ROAD_BASE_TOP[i]; // terrain remains visible above tunnel
@@ -502,8 +520,8 @@ static void roads_report(FILE *f) {
     for (size_t i = 0; i < ROAD_REPORT.size(); i++) fprintf(f, "%s\n", ROAD_REPORT[i].c_str());
     fprintf(f, "road columns: ground=%d viaduct=%d tunnel=%d total=%d\n",
             ROAD_COUNTS[1], ROAD_COUNTS[2], ROAD_COUNTS[3], ROAD_TOTAL);
-    fprintf(f, "road max grade: %.6f (limit %.2f), pair violations=%d\n",
-            ROAD_MAX_GRADE, ROAD_GRADE_LIMIT, ROAD_GRADE_VIOLATIONS);
+    fprintf(f, "road max grade: %.6f (limit %.2f), max rise per 5 blocks=%d, 5-block window violations=%d\n",
+            ROAD_MAX_GRADE, ROAD_GRADE_LIMIT, ROAD_MAX_DELTA5, ROAD_GRADE_VIOLATIONS);
     fprintf(f, "road connectivity: %d/%d columns (%.2f%%)\n", ROAD_CONNECTED, ROAD_TOTAL,
             ROAD_TOTAL ? 100.0 * ROAD_CONNECTED / ROAD_TOTAL : 0.0);
 }

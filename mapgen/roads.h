@@ -11,6 +11,7 @@
 #define ROAD_GRADE_LIMIT 0.2
 #define ROAD_RADIUS 7.0                 // doubled from the original 3.5 blocks
 #define ROAD_MOUNTAIN_TUNNEL_Z 165.0    // road stays at or below altitude 90
+#define ROAD_TUNNEL_CLEARANCE 9         // minimum free height above the road
 
 static unsigned char *ROAD = NULL;       // 0 none, 1 ground, 2 viaduct, 3 tunnel, 4 embankment
 static int *ROAD_Z = NULL;               // road surface z at each road column
@@ -38,6 +39,7 @@ static int ROAD_MOUNTAIN_TUNNELS = 0, ROAD_MOUNTAIN_VIADUCTS = 0;
 static int ROAD_MOUNTAIN_EMBANKMENTS = 0;
 static int ROAD_MARSH_BRIDGES = 0, ROAD_MARSH_EMBANKMENTS = 0;
 static int ROAD_GRADE_VIOLATIONS = 0;
+static int ROAD_TUNNEL_CLEARANCE_ERRORS = 0;
 static int ROAD_MAX_DELTA5 = 0;
 static double ROAD_MAX_GRADE = 0.0;
 static int ROAD_CONNECTED = 0, ROAD_TOTAL = 0;
@@ -268,19 +270,36 @@ static std::vector<RoadPoint> road_profile(const std::vector<int> &path, double 
         RoadPoint q = { (double)(path[i] % VSID), (double)(path[i] / VSID), 0, 0, 0 };
         p.push_back(q);
     }
-    // Two Chaikin passes remove grid zigzags while preserving endpoints.
-    for (int pass = 0; pass < 2 && p.size() > 2; pass++) {
+    if (mountainTunnel && p.size() > 2) {
+        // Keep the mountain tunnel centerline rectilinear: merge only exactly
+        // collinear A* grid steps, without Chaikin rounding or shortcut cuts.
+        // Other roads retain their smoothed, natural curves.
         std::vector<RoadPoint> q;
         q.push_back(p.front());
-        for (size_t i = 0; i + 1 < p.size(); i++) {
-            RoadPoint a = { 0.75 * p[i].x + 0.25 * p[i + 1].x,
-                            0.75 * p[i].y + 0.25 * p[i + 1].y, 0, 0, 0 };
-            RoadPoint b = { 0.25 * p[i].x + 0.75 * p[i + 1].x,
-                            0.25 * p[i].y + 0.75 * p[i + 1].y, 0, 0, 0 };
-            q.push_back(a); q.push_back(b);
+        for (size_t i = 1; i + 1 < p.size(); i++) {
+            const double ax = p[i].x - p[i - 1].x, ay = p[i].y - p[i - 1].y;
+            const double bx = p[i + 1].x - p[i].x, by = p[i + 1].y - p[i].y;
+            const double cross = ax * by - ay * bx;
+            const double dot = ax * bx + ay * by;
+            if (fabs(cross) > 1e-9 || dot <= 0.0) q.push_back(p[i]);
         }
         q.push_back(p.back());
         p.swap(q);
+    } else {
+        // Two Chaikin passes remove grid zigzags on ordinary roads.
+        for (int pass = 0; pass < 2 && p.size() > 2; pass++) {
+            std::vector<RoadPoint> q;
+            q.push_back(p.front());
+            for (size_t i = 0; i + 1 < p.size(); i++) {
+                RoadPoint a = { 0.75 * p[i].x + 0.25 * p[i + 1].x,
+                                0.75 * p[i].y + 0.25 * p[i + 1].y, 0, 0, 0 };
+                RoadPoint b = { 0.25 * p[i].x + 0.75 * p[i + 1].x,
+                                0.25 * p[i].y + 0.75 * p[i + 1].y, 0, 0, 0 };
+                q.push_back(a); q.push_back(b);
+            }
+            q.push_back(p.back());
+            p.swap(q);
+        }
     }
     // Resample to at most one block between points and compute distance s.
     std::vector<RoadPoint> r;
@@ -405,7 +424,7 @@ static void roads_stamp(const std::vector<RoadPoint> &pts) {
                 if (ROAD_BASE_WATER[i] && fill > 1) kind = 2; // bridge over water
                 else if (marsh && fill > 1) kind = 4;         // low marsh embankment
                 else if (fill > 20) kind = 4;                 // solid land embankment, not a long viaduct
-                else if (cut >= 5) kind = 3;                  // mountain cut/tunnel
+                else if (cut >= ROAD_TUNNEL_CLEARANCE + 1) kind = 3; // roofed tunnel, 9-block clearance
 
                 ROAD_D[i] = (float)d;
                 ROAD_Z[i] = rz;
@@ -440,8 +459,8 @@ static void roads_stamp(const std::vector<RoadPoint> &pts) {
                     ov.roadZ = rz;
                     ov.roadColor = asphalt;
                     ov.groundColor = ROAD_BASE_TOP[i];
-                    RoadInterval air = { rz - 5, rz - 1, 0 }; // 5-block clearance
-                    ov.cut.push_back(air);
+                    RoadInterval air = { rz - ROAD_TUNNEL_CLEARANCE, rz - 1, 0 };
+                    ov.cut.push_back(air); // 9 free blocks above the road surface
                     TOP[i] = ROAD_BASE_TOP[i]; // terrain remains visible above tunnel
                 }
             }
@@ -482,6 +501,9 @@ static void roads_finalize() {
             H[i] = 215;
             if (kind == 1 || kind == 4) ROAD_Z[i] = 215;
         }
+        // A roofed tunnel needs solid rock at rz-10 above its 9 air blocks.
+        if (kind == 3 && ROAD_BASE_H[i] > ROAD_Z[i] - ROAD_TUNNEL_CLEARANCE - 1)
+            ROAD_TUNNEL_CLEARANCE_ERRORS++;
         ROAD_TOTAL++;
         ROAD_COUNTS[ROAD[i]]++;
         if (biome == 3 && kind == 3) ROAD_MOUNTAIN_TUNNELS++;
@@ -543,6 +565,7 @@ static void roads_generate() {
     const int city = road_find_endpoint(480, 480, 240);
     const int military = road_find_endpoint(1560, 480, 240);
     const int marsh = road_find_endpoint(320, 1150, 300);
+    const int industrial = road_find_endpoint(1020, 1120, 220);
     const int mountainSouth = road_find_endpoint(1780, 1380, 140);
     const int coastEast = road_find_endpoint(1580, 1720, 180);
     const int coastCenter = road_find_endpoint(1024, 1810, 180);
@@ -583,12 +606,12 @@ static void roads_generate() {
 
     addRoute("village-city", { village, city }, false);
     addRoute("city-military", { city, military }, false);
-    addRoute("city-marsh", { city, marsh }, false);
-    addRoute("marsh-village", { marsh, village }, false);
+    addRoute("city-industrial", { city, industrial }, false);
+    addRoute("industrial-village", { industrial, village }, false);
     addRoute("military-mountain-lacets",
              { military, lacet1, lacet2, lacet3, lacet4, lacet5, mountainSouth }, true);
-    addRoute("coastal-mountain-marsh",
-             { mountainSouth, coastEast, coastCenter, coastWest, marsh }, false);
+    addRoute("coastal-mountain-marsh-industrial",
+             { mountainSouth, coastEast, coastCenter, coastWest, marsh, industrial }, false);
     roads_finalize();
     free(ROAD_BASE_H); ROAD_BASE_H = NULL;
     free(ROAD_BASE_TOP); ROAD_BASE_TOP = NULL;
@@ -638,6 +661,8 @@ static void roads_report(FILE *f) {
             ROAD_MARSH_BRIDGES, ROAD_MARSH_EMBANKMENTS);
     fprintf(f, "road width: %.1f blocks; mountain max road altitude=%d; longest land viaduct run=%.1f blocks\n",
             2.0 * ROAD_RADIUS, ROAD_MOUNTAIN_MAX_ALT, ROAD_MAX_VIADUCT_RUN);
+    fprintf(f, "tunnel clearance: %d blocks minimum; roof/clearance errors=%d; mountain centerline=straight grid segments\n",
+            ROAD_TUNNEL_CLEARANCE, ROAD_TUNNEL_CLEARANCE_ERRORS);
     fprintf(f, "road max grade: %.6f (limit %.2f), max rise per 5 blocks=%d, 5-block window violations=%d\n",
             ROAD_MAX_GRADE, ROAD_GRADE_LIMIT, ROAD_MAX_DELTA5, ROAD_GRADE_VIOLATIONS);
     fprintf(f, "road connectivity: %d/%d columns (%.2f%%)\n", ROAD_CONNECTED, ROAD_TOTAL,

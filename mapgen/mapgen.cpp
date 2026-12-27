@@ -3,8 +3,10 @@
 // (Tom Dobrowolski / Ken Silverman, non-commercial license, see pyspades).
 // VXL slab writer follows the public-domain stb/nothings save_vxl() layout.
 //
-// Milestone 5: raised north biomes, edge-fed meandering river with blended
-// water colors, irregular marsh shore and doubled-width connected roads.
+// Milestone 6: flat constructible biome floors, central industrial zone,
+// straighter mountain tunnels with 9-block minimum clearance.
+// Raised north biomes, edge-fed meandering river with blended water colors,
+// irregular marsh shore and doubled-width connected roads are preserved.
 // Mountain through-route uses lacets and mid-height tunnels, not summit viaducts.
 // Procedural undergrounds are disabled pending Simon's replacement assets.
 // VXL + PNG + debug CSV + report output. KVX model placement comes later.
@@ -121,7 +123,12 @@ static unsigned *TOP = NULL;     // 0xRRGGBB top color per column (water blend i
 static unsigned char *BIOME = NULL;
 static unsigned char *WATER = NULL;  // 1 = water surface at Z_WATER
 static unsigned char *WATER_KIND = NULL; // 1 sea, 2 marsh lake, 3 river, 4 delta
-static const char *BIOME_NAMES[7] = { "plains", "city", "military", "mountains", "marsh", "village", "sea" };
+#define BIOME_COUNT 8
+#define BIOME_INDUSTRIAL 7
+static const char *BIOME_NAMES[BIOME_COUNT] = {
+    "plains", "city", "military", "mountains", "marsh", "village", "sea", "industrial"
+};
+static int BIOME_Z_MIN[BIOME_COUNT], BIOME_Z_MAX[BIOME_COUNT];
 
 #define WATER_SEA 1
 #define WATER_MARSH 2
@@ -242,22 +249,25 @@ static void generate(unsigned int sd) {
             double wMtn = blob(wx, wy, 1780, 1080, 720);    // east
             double wMarsh = blob(wx, wy, 320, 1150, 600);   // west
             double wVil = blob(wx, wy, 1024, 1780, 620);    // south coast
-            double sum = wCity + wMil + wMtn + wMarsh + wVil;
+            // Central industrial zone, between marsh and mountains. Radius is
+            // tuned against the reported marsh/industrial area ratio.
+            double wIndustrial = blob(wx, wy, 1020, 1120, 400);
+            double sum = wCity + wMil + wMtn + wMarsh + wVil + wIndustrial;
             double wPlains = sum < 1.0 ? 1.0 - sum : 0.0;
             double W = wPlains + sum;
             if (W <= 0.0) W = 1.0;
 
             double n1 = fbm(x / 512.0, y / 512.0, 1.3, 4);
             double n2 = fbm(x / 64.0, y / 64.0, 7.7, 3);
-            double rolling = noise3d(x / 220.0, y / 220.0, 4.2, 255);
             double fine = noise3d(x / 9.0, y / 9.0, 19.3, 255);
 
-            // Land sits above the bottom-most water layer. Plains get broad
-            // hills plus small detail; city and military stay usable/flat.
-            double hPlains = 228.0 + n1 * 36.0 + n2 * 12.0 + rolling * 14.0 + fine * 3.0;
+            // Constructible biome floors are constant in their cores. The
+            // weighted biome blend below only slopes at the transitions.
+            // Voxlap z grows downwards, so smaller z means higher ground.
+            double hPlains = 228.0;
             // Raised northern plateaus: at least 40 blocks above the bottom.
-            double hCity = 210.0 + n2 * 2.0;
-            double hMil = 208.0 + n2 * 2.0;
+            double hCity = 210.0;
+            double hMil = 208.0;
             // Warped multifractal uplift instead of zero-crossing ridges:
             // broad massifs and peaks, without branching "worm" patterns.
             double mwx = x + 70.0 * noise3d(x / 180.0, y / 180.0, 15.2, 255);
@@ -265,12 +275,14 @@ static void generate(unsigned int sd) {
             double mountain = fbm(mwx / 240.0, mwy / 240.0, 5.5, 5);
             double uplift = clampd(0.55 + mountain * 1.4, 0.0, 1.2);
             double hMtn = 232.0 - uplift * 150.0 + n1 * 10.0 + n2 * 5.0 + fine * 2.0;
-            // Marsh banks are only 1..3 blocks above the bottom-level water.
-            double hMarsh = clampd(253.0 + n1 * 1.2 + n2 * 0.6, 252.0, 254.0);
-            double hVil = 228.0 + n1 * 7.0 + n2 * 3.0;
+            // Marsh banks are two blocks above the bottom-level water.
+            double hMarsh = 253.0;
+            double hVil = 228.0;
+            double hIndustrial = 220.0;
 
             double h = (hPlains * wPlains + hCity * wCity + hMil * wMil +
-                        hMtn * wMtn + hMarsh * wMarsh + hVil * wVil) / W;
+                        hMtn * wMtn + hMarsh * wMarsh + hVil * wVil +
+                        hIndustrial * wIndustrial) / W;
 
             // The southern sea is moved south to leave more land for the
             // coastal village and the east-west coastal road.
@@ -346,6 +358,7 @@ static void generate(unsigned int sd) {
             if (wMtn > best) { best = wMtn; b = 3; }
             if (wMarsh > best) { best = wMarsh; b = 4; }
             if (wVil > best) { best = wVil; b = 5; }
+            if (wIndustrial > best) { best = wIndustrial; b = BIOME_INDUSTRIAL; }
             if (water && waterKind == WATER_SEA) b = 6;
             else if (water && waterKind == WATER_MARSH) b = 4;
             // River and delta columns keep their underlying biome identity.
@@ -359,10 +372,11 @@ static void generate(unsigned int sd) {
             Col cMtn = col3(120 + tint * 0.4, 115 + tint * 0.4, 110 + tint * 0.4);
             Col cMarsh = col3(43 + tint * 0.4, 66 + tint * 0.5, 38 + tint * 0.25);
             Col cVil = col3(80 + tint * 0.6, 110 + tint * 0.7, 40 + tint * 0.3);
+            Col cIndustrial = col3(125 + tint * 0.25, 108 + tint * 0.25, 82 + tint * 0.2);
             Col c = col3(0, 0, 0);
-            c.r = (cPlains.r * wPlains + cCity.r * wCity + cMil.r * wMil + cMtn.r * wMtn + cMarsh.r * wMarsh + cVil.r * wVil) / W;
-            c.g = (cPlains.g * wPlains + cCity.g * wCity + cMil.g * wMil + cMtn.g * wMtn + cMarsh.g * wMarsh + cVil.g * wVil) / W;
-            c.b = (cPlains.b * wPlains + cCity.b * wCity + cMil.b * wMil + cMtn.b * wMtn + cMarsh.b * wMarsh + cVil.b * wVil) / W;
+            c.r = (cPlains.r * wPlains + cCity.r * wCity + cMil.r * wMil + cMtn.r * wMtn + cMarsh.r * wMarsh + cVil.r * wVil + cIndustrial.r * wIndustrial) / W;
+            c.g = (cPlains.g * wPlains + cCity.g * wCity + cMil.g * wMil + cMtn.g * wMtn + cMarsh.g * wMarsh + cVil.g * wVil + cIndustrial.g * wIndustrial) / W;
+            c.b = (cPlains.b * wPlains + cCity.b * wCity + cMil.b * wMil + cMtn.b * wMtn + cMarsh.b * wMarsh + cVil.b * wVil + cIndustrial.b * wIndustrial) / W;
 
             // Broad, noisy snow line: no high-frequency "wormy" threshold.
             double snowLine = 96.0 + 10.0 * noise3d(x / 260.0, y / 260.0, 44.0, 255);
@@ -394,6 +408,18 @@ static void generate(unsigned int sd) {
     for (int i = 0; i < VSID * VSID; i++) {
         if (!WATER[i] && (BIOME[i] == 1 || BIOME[i] == 2) && H[i] > 215)
             H[i] = 215;
+    }
+
+    // Base land-height ranges per biome, measured before roads alter the surface.
+    for (int b = 0; b < BIOME_COUNT; b++) {
+        BIOME_Z_MIN[b] = 256;
+        BIOME_Z_MAX[b] = 0;
+    }
+    for (int i = 0; i < N; i++) {
+        const int b = BIOME[i];
+        if (WATER[i] || b < 0 || b >= BIOME_COUNT) continue;
+        BIOME_Z_MIN[b] = std::min(BIOME_Z_MIN[b], H[i]);
+        BIOME_Z_MAX[b] = std::max(BIOME_Z_MAX[b], H[i]);
     }
 
     // Second pass: real slope-based rock, shore foam/sand and sun shading.
@@ -605,9 +631,10 @@ int main(int argc, char **argv) {
     // 512x512 preview (1 pixel = 4x4 columns) for quick inspection.
     const int P = 512, S = VSID / P;
     std::vector<unsigned char> prev(P * P * 3), biom(P * P * 3), heights(P * P * 3), water(P * P * 3);
-    const unsigned char bpal[7][3] = {
+    const unsigned char bpal[BIOME_COUNT][3] = {
         { 120, 140, 70 }, { 160, 160, 160 }, { 140, 150, 90 },
-        { 200, 200, 205 }, { 90, 110, 70 }, { 220, 190, 90 }, { 40, 80, 160 }
+        { 200, 200, 205 }, { 90, 110, 70 }, { 220, 190, 90 }, { 40, 80, 160 },
+        { 180, 125, 75 }
     };
     for (int y = 0; y < P; y++) {
         for (int x = 0; x < P; x++) {
@@ -663,7 +690,7 @@ int main(int argc, char **argv) {
 
     // Generation report.
     int hmin = 256, hmax = 0, landMin = 256, landMax = 0, waterCount = 0;
-    int counts[7] = { 0 }, waterCounts[5] = { 0 }, marshBanks[3] = { 0, 0, 0 };
+    int counts[BIOME_COUNT] = { 0 }, waterCounts[5] = { 0 }, marshBanks[3] = { 0, 0, 0 };
     int marshTotal = 0, marshWaterCount = 0;
     int northAltMin[3] = { 256, 256, 256 }, northAltMax[3] = { 0, 0, 0 }, northLand[3] = { 0, 0, 0 };
     for (int i = 0; i < VSID * VSID; i++) {
@@ -705,8 +732,12 @@ int main(int argc, char **argv) {
                 marshWaterCount, marshTotal, marshTotal ? 100.0 * marshWaterCount / marshTotal : 0.0,
                 marshBanks[0], marshBanks[1], marshBanks[2]);
         fprintf(f, "VXL color alpha: 128\n");
-        for (int b = 0; b < 7; b++)
-            fprintf(f, "biome %-9s: %d columns (%.1f%%)\n", BIOME_NAMES[b], counts[b], 100.0 * counts[b] / (VSID * VSID));
+        for (int b = 0; b < BIOME_COUNT; b++)
+            fprintf(f, "biome %-9s: %d columns (%.1f%%), base land z=%d..%d\n",
+                    BIOME_NAMES[b], counts[b], 100.0 * counts[b] / (VSID * VSID),
+                    BIOME_Z_MIN[b], BIOME_Z_MAX[b]);
+        fprintf(f, "industrial/marsh surface ratio: %.3f (target about 0.500)\n",
+                counts[4] ? (double)counts[BIOME_INDUSTRIAL] / counts[4] : 0.0);
         fprintf(f, "north ground altitude above bottom (target >=40): city min/max=%d/%d land=%d; military min/max=%d/%d land=%d\n",
                 northAltMin[1], northAltMax[1], northLand[1],
                 northAltMin[2], northAltMax[2], northLand[2]);

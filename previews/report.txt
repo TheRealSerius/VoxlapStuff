@@ -11,4 +11,13 @@ biome mountains: 650196 columns (15.5%)
 biome marsh    : 430548 columns (10.3%)
 biome village  : 461560 columns (11.0%)
 biome sea      : 417488 columns (10.0%)
-total time: 5.3s
+roads: 5/5 routes completed
+route village-city: 1545.8 blocks, 2044 samples, max grade 0.0000
+route city-military: 1128.9 blocks, 1291 samples, max grade 0.0000
+route military-mountains: 815.1 blocks, 1112 samples, max grade 0.0000
+route city-marsh: 773.6 blocks, 968 samples, max grade 0.0000
+route marsh-village: 998.5 blocks, 1419 samples, max grade 0.0000
+road columns: ground=19804 viaduct=8277 tunnel=7605 total=35686
+road max grade: 0.000000 (limit 0.20), pair violations=0
+road connectivity: 35686/35686 columns (100.00%)
+total time: 5.1s

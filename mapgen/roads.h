@@ -39,6 +39,11 @@ static double ROAD_MAX_GRADE = 0.0;
 static int ROAD_CONNECTED = 0, ROAD_TOTAL = 0;
 static std::vector<std::string> ROAD_REPORT;
 
+// Underground hooks are defined in underground.h, included after this file.
+static bool ug_writer_needed(int i);
+static void ug_apply_solid(int i, int z, bool *solid);
+static bool ug_color_xy(int i, int z, unsigned *color);
+
 static inline int road_iclamp(int v, int a, int b) { return v < a ? a : (v > b ? b : v); }
 static inline unsigned road_rgb(int r, int g, int b) {
     return ((unsigned)road_iclamp(r, 0, 255) << 16) |
@@ -81,6 +86,7 @@ static bool road_solid_xy(int x, int y, int z) {
         for (size_t k = 0; k < ov.add.size(); k++)
             if (z >= ov.add[k].z0 && z <= ov.add[k].z1) { solid = true; break; }
     }
+    ug_apply_solid(i, z, &solid);
     return solid;
 }
 static bool road_surface_xy(int x, int y, int z) {
@@ -102,6 +108,8 @@ static unsigned road_color_xy(int x, int y, int z) {
             if (z >= ov.add[k].z0 && z <= ov.add[k].z1) return ov.add[k].color;
     }
     if (z == H[i]) return TOP[i];
+    unsigned undergroundColor = 0;
+    if (ug_color_xy(i, z, &undergroundColor)) return undergroundColor;
     const double k = 1.0 - std::min(0.35, abs(z - H[i]) / 200.0);
     return road_rgb((int)(100 * k), (int)(95 * k), (int)(90 * k));
 }
@@ -110,7 +118,7 @@ static unsigned road_color_xy(int x, int y, int z) {
 // public-domain stb/nothings save_vxl(). Returns false for ordinary columns.
 static bool roads_write_special(FILE *f, int x, int y) {
     const int i = y * VSID + x;
-    if (!ROAD_SPECIAL || !ROAD_SPECIAL[i]) return false;
+    if ((!ROAD_SPECIAL || !ROAD_SPECIAL[i]) && !ug_writer_needed(i)) return false;
     int k = 0;
     while (k < MAXZ) {
         const int air_start = k;

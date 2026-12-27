@@ -35,6 +35,7 @@ static std::vector<RoadOverlay> ROAD_OV;
 static int ROAD_ROUTES_OK = 0, ROAD_ROUTES_TOTAL = 0;
 static int ROAD_COUNTS[5] = { 0, 0, 0, 0, 0 }; // ground, bridge/viaduct, tunnel, embankment
 static int ROAD_MOUNTAIN_TUNNELS = 0, ROAD_MOUNTAIN_VIADUCTS = 0;
+static int ROAD_MOUNTAIN_EMBANKMENTS = 0;
 static int ROAD_MARSH_BRIDGES = 0, ROAD_MARSH_EMBANKMENTS = 0;
 static int ROAD_GRADE_VIOLATIONS = 0;
 static int ROAD_MAX_DELTA5 = 0;
@@ -307,6 +308,10 @@ static std::vector<RoadPoint> road_profile(const std::vector<int> &path, double 
         for (int j = a; j <= b; j++) sum += r[j].z;
         smooth[i] = sum / (b - a + 1);
     }
+    // Upper z caps for the northern plateaus. The cap is propagated along
+    // the route at the grade limit so the quantized profile can approach it
+    // without a last-minute step that would break the 1/5 constraint.
+    std::vector<double> northCap(r.size(), 255.0);
     for (size_t i = 0; i < r.size(); i++) {
         const int x = road_iclamp((int)floor(r[i].x + 0.5), 0, VSID - 1);
         const int y = road_iclamp((int)floor(r[i].y + 0.5), 0, VSID - 1);
@@ -318,21 +323,33 @@ static std::vector<RoadPoint> road_profile(const std::vector<int> &path, double 
                 const int b = ROAD_BASE_BIOME[yy * VSID + xx];
                 if (b == 1 || b == 2) { northNear = true; break; }
             }
-        // Preserve the 40-block northern ground clearance on road cuts/fills.
-        if (northNear && smooth[i] > 215.0) smooth[i] = 215.0;
-        // In the mountain through-route, high ground forces a mid-height tunnel
-        // instead of letting the road climb over the summit.
-        if (mountainTunnel && biome == 3)
+        // Two blocks of margin keep the stamped width at z<=215 even when
+        // the one-block quantization is between two allowed steps.
+        if (northNear) northCap[i] = 213.0;
+        // Voxlap z grows downwards: max(z,165) limits altitude to 90. Apply
+        // it to the whole mountain route, including military/mountain overlap,
+        // and to any other route that crosses dominant mountain terrain.
+        if (mountainTunnel || biome == 3)
             smooth[i] = std::max(smooth[i], ROAD_MOUNTAIN_TUNNEL_Z);
     }
+    for (size_t i = 1; i < r.size(); i++)
+        northCap[i] = std::min(northCap[i], northCap[i - 1] +
+                               ROAD_GRADE_LIMIT * (r[i].s - r[i - 1].s));
+    for (size_t i = r.size() - 1; i-- > 0;)
+        northCap[i] = std::min(northCap[i], northCap[i + 1] +
+                               ROAD_GRADE_LIMIT * (r[i + 1].s - r[i].s));
+    for (size_t i = 0; i < r.size(); i++)
+        smooth[i] = std::min(smooth[i], northCap[i]);
     // Quantize as one-block steps separated by at least five blocks. Comparing
     // every pair closer than five blocks would incorrectly forbid any step and
     // force the whole route to remain perfectly flat.
     int current = road_iclamp((int)floor(smooth[0] + 0.5), 1, Z_LAND_MAX);
+    current = std::min(current, (int)floor(northCap[0] + 0.5));
     double lastChange = 0.0;
     r[0].iz = current;
     for (size_t i = 1; i < r.size(); i++) {
         int desired = road_iclamp((int)floor(smooth[i] + 0.5), 1, Z_LAND_MAX);
+        desired = std::min(desired, (int)floor(northCap[i] + 0.5));
         desired = road_iclamp(desired, current - 1, current + 1);
         if (desired != current && r[i].s - lastChange >= 5.0) {
             current = desired;
@@ -387,7 +404,7 @@ static void roads_stamp(const std::vector<RoadPoint> &pts) {
                 const bool marsh = ROAD_BASE_BIOME[i] == 4;
                 if (ROAD_BASE_WATER[i] && fill > 1) kind = 2; // bridge over water
                 else if (marsh && fill > 1) kind = 4;         // low marsh embankment
-                else if (fill > 20) kind = 2;                 // only tall land viaducts
+                else if (fill > 20) kind = 4;                 // solid land embankment, not a long viaduct
                 else if (cut >= 5) kind = 3;                  // mountain cut/tunnel
 
                 ROAD_D[i] = (float)d;
@@ -401,7 +418,7 @@ static void roads_stamp(const std::vector<RoadPoint> &pts) {
                 const unsigned asphalt = d <= 4.70 ? road_rgb(65, 65, 71) : road_rgb(110, 105, 88);
 
                 if (kind == 1 || kind == 4) {
-                    // Ground road or solid marsh embankment.
+                    // Ground road or solid marsh/mountain embankment.
                     H[i] = rz;
                     TOP[i] = asphalt;
                     if (ROAD_BASE_WATER[i]) { WATER[i] = 0; BIOME[i] = 0; }
@@ -457,11 +474,19 @@ static void roads_finalize() {
     int start = -1;
     for (int i = 0; i < N; i++) {
         if (!ROAD[i]) continue;
+        const int biome = ROAD_BASE_BIOME[i], kind = ROAD[i];
+        // Final dominant-biome safety net after all overlapping routes have
+        // been stamped. Only solid ground/embankment columns can need it;
+        // tunnel and bridge columns retain their base terrain height.
+        if (!ROAD_BASE_WATER[i] && (biome == 1 || biome == 2) && H[i] > 215) {
+            H[i] = 215;
+            if (kind == 1 || kind == 4) ROAD_Z[i] = 215;
+        }
         ROAD_TOTAL++;
         ROAD_COUNTS[ROAD[i]]++;
-        const int biome = ROAD_BASE_BIOME[i], kind = ROAD[i];
         if (biome == 3 && kind == 3) ROAD_MOUNTAIN_TUNNELS++;
         if (biome == 3 && kind == 2) ROAD_MOUNTAIN_VIADUCTS++;
+        if (biome == 3 && kind == 4) ROAD_MOUNTAIN_EMBANKMENTS++;
         if (biome == 4 && kind == 2) ROAD_MARSH_BRIDGES++;
         if (biome == 4 && kind == 4) ROAD_MARSH_EMBANKMENTS++;
         if (start < 0) start = i;
@@ -608,8 +633,8 @@ static void roads_report(FILE *f) {
     for (size_t i = 0; i < ROAD_REPORT.size(); i++) fprintf(f, "%s\n", ROAD_REPORT[i].c_str());
     fprintf(f, "road columns: ground=%d viaduct/bridge=%d tunnel=%d embankment=%d total=%d\n",
             ROAD_COUNTS[1], ROAD_COUNTS[2], ROAD_COUNTS[3], ROAD_COUNTS[4], ROAD_TOTAL);
-    fprintf(f, "road works: mountain tunnels=%d viaducts=%d, marsh bridges=%d embankments=%d\n",
-            ROAD_MOUNTAIN_TUNNELS, ROAD_MOUNTAIN_VIADUCTS,
+    fprintf(f, "road works: mountain tunnels=%d viaducts=%d embankments=%d, marsh bridges=%d embankments=%d\n",
+            ROAD_MOUNTAIN_TUNNELS, ROAD_MOUNTAIN_VIADUCTS, ROAD_MOUNTAIN_EMBANKMENTS,
             ROAD_MARSH_BRIDGES, ROAD_MARSH_EMBANKMENTS);
     fprintf(f, "road width: %.1f blocks; mountain max road altitude=%d; longest land viaduct run=%.1f blocks\n",
             2.0 * ROAD_RADIUS, ROAD_MOUNTAIN_MAX_ALT, ROAD_MAX_VIADUCT_RUN);

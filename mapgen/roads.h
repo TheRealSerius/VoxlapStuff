@@ -9,9 +9,10 @@
 #define ROAD_GRID 4
 #define ROAD_GW (VSID / ROAD_GRID)
 #define ROAD_GRADE_LIMIT 0.2
-#define ROAD_RADIUS 3.5
+#define ROAD_RADIUS 7.0                 // doubled from the original 3.5 blocks
+#define ROAD_MOUNTAIN_TUNNEL_Z 165.0    // road stays at or below altitude 90
 
-static unsigned char *ROAD = NULL;       // 0 none, 1 ground, 2 viaduct, 3 tunnel
+static unsigned char *ROAD = NULL;       // 0 none, 1 ground, 2 viaduct, 3 tunnel, 4 embankment
 static int *ROAD_Z = NULL;               // road surface z at each road column
 static float *ROAD_D = NULL;             // distance to the nearest centerline
 static int *ROAD_OVID = NULL;            // 0 or index+1 in ROAD_OV
@@ -39,6 +40,8 @@ static int ROAD_GRADE_VIOLATIONS = 0;
 static int ROAD_MAX_DELTA5 = 0;
 static double ROAD_MAX_GRADE = 0.0;
 static int ROAD_CONNECTED = 0, ROAD_TOTAL = 0;
+static int ROAD_MOUNTAIN_MAX_ALT = 0;
+static double ROAD_MAX_VIADUCT_RUN = 0.0;
 static std::vector<std::string> ROAD_REPORT;
 
 // Underground hooks are defined in underground.h, included after this file.
@@ -257,7 +260,8 @@ static double road_sample_height(double x, double y) {
     return a * (1 - fy) + b * fy;
 }
 
-static std::vector<RoadPoint> road_profile(const std::vector<int> &path, double *routeMaxGrade) {
+static std::vector<RoadPoint> road_profile(const std::vector<int> &path, double *routeMaxGrade,
+                                           bool mountainTunnel = false) {
     std::vector<RoadPoint> p;
     for (size_t i = 0; i < path.size(); i++) {
         RoadPoint q = { (double)(path[i] % VSID), (double)(path[i] / VSID), 0, 0, 0 };
@@ -302,6 +306,24 @@ static std::vector<RoadPoint> road_profile(const std::vector<int> &path, double 
         double sum = 0.0;
         for (int j = a; j <= b; j++) sum += r[j].z;
         smooth[i] = sum / (b - a + 1);
+    }
+    for (size_t i = 0; i < r.size(); i++) {
+        const int x = road_iclamp((int)floor(r[i].x + 0.5), 0, VSID - 1);
+        const int y = road_iclamp((int)floor(r[i].y + 0.5), 0, VSID - 1);
+        const int biome = ROAD_BASE_BIOME[y * VSID + x];
+        // Cap the whole stamped width near northern biomes, including edges.
+        bool northNear = false;
+        for (int yy = std::max(0, y - 7); yy <= std::min(VSID - 1, y + 7) && !northNear; yy++)
+            for (int xx = std::max(0, x - 7); xx <= std::min(VSID - 1, x + 7); xx++) {
+                const int b = ROAD_BASE_BIOME[yy * VSID + xx];
+                if (b == 1 || b == 2) { northNear = true; break; }
+            }
+        // Preserve the 40-block northern ground clearance on road cuts/fills.
+        if (northNear && smooth[i] > 215.0) smooth[i] = 215.0;
+        // In the mountain through-route, high ground forces a mid-height tunnel
+        // instead of letting the road climb over the summit.
+        if (mountainTunnel && biome == 3)
+            smooth[i] = std::max(smooth[i], ROAD_MOUNTAIN_TUNNEL_Z);
     }
     // Quantize as one-block steps separated by at least five blocks. Comparing
     // every pair closer than five blocks would incorrectly forbid any step and
@@ -349,8 +371,8 @@ static std::vector<RoadPoint> road_profile(const std::vector<int> &path, double 
 static void roads_stamp(const std::vector<RoadPoint> &pts) {
     for (size_t k = 0; k < pts.size(); k++) {
         const int cx = (int)floor(pts[k].x + 0.5), cy = (int)floor(pts[k].y + 0.5);
-        for (int dy = -4; dy <= 4; dy++) {
-            for (int dx = -4; dx <= 4; dx++) {
+        for (int dy = -8; dy <= 8; dy++) {
+            for (int dx = -8; dx <= 8; dx++) {
                 const int x = cx + dx, y = cy + dy;
                 if (x < 1 || y < 1 || x >= VSID - 1 || y >= VSID - 1) continue;
                 const double d = hypot((double)dx, (double)dy);
@@ -365,7 +387,7 @@ static void roads_stamp(const std::vector<RoadPoint> &pts) {
                 const bool marsh = ROAD_BASE_BIOME[i] == 4;
                 if (ROAD_BASE_WATER[i] && fill > 1) kind = 2; // bridge over water
                 else if (marsh && fill > 1) kind = 4;         // low marsh embankment
-                else if (fill > 4) kind = 2;                  // mountain/plain viaduct
+                else if (fill > 20) kind = 2;                 // only tall land viaducts
                 else if (cut >= 5) kind = 3;                  // mountain cut/tunnel
 
                 ROAD_D[i] = (float)d;
@@ -376,7 +398,7 @@ static void roads_stamp(const std::vector<RoadPoint> &pts) {
                 TOP[i] = ROAD_BASE_TOP[i];
                 WATER[i] = ROAD_BASE_WATER[i];
                 BIOME[i] = ROAD_BASE_BIOME[i];
-                const unsigned asphalt = d <= 2.35 ? road_rgb(65, 65, 71) : road_rgb(110, 105, 88);
+                const unsigned asphalt = d <= 4.70 ? road_rgb(65, 65, 71) : road_rgb(110, 105, 88);
 
                 if (kind == 1 || kind == 4) {
                     // Ground road or solid marsh embankment.
@@ -406,6 +428,25 @@ static void roads_stamp(const std::vector<RoadPoint> &pts) {
                     TOP[i] = ROAD_BASE_TOP[i]; // terrain remains visible above tunnel
                 }
             }
+        }
+    }
+}
+
+static void roads_measure_route(const std::vector<RoadPoint> &pts) {
+    double viaductRun = 0.0;
+    for (size_t k = 0; k < pts.size(); k++) {
+        const int x = road_iclamp((int)floor(pts[k].x + 0.5), 0, VSID - 1);
+        const int y = road_iclamp((int)floor(pts[k].y + 0.5), 0, VSID - 1);
+        const int i = y * VSID + x;
+        const int biome = ROAD_BASE_BIOME[i];
+        if (biome == 3 && ROAD[i])
+            ROAD_MOUNTAIN_MAX_ALT = std::max(ROAD_MOUNTAIN_MAX_ALT, 255 - ROAD_Z[i]);
+        const bool landViaduct = ROAD[i] == 2 && !ROAD_BASE_WATER[i] && biome != 4;
+        if (landViaduct) {
+            if (k) viaductRun += hypot(pts[k].x - pts[k - 1].x, pts[k].y - pts[k - 1].y);
+            ROAD_MAX_VIADUCT_RUN = std::max(ROAD_MAX_VIADUCT_RUN, viaductRun);
+        } else {
+            viaductRun = 0.0;
         }
     }
 }
@@ -471,66 +512,58 @@ static void roads_generate() {
         ROAD_BASE_WATER[i] = WATER[i];
         ROAD_BASE_BIOME[i] = BIOME[i];
     }
-    const int routes[5][4] = {
-        { 1024, 1780, 480, 480 },    // village -> city
-        { 480, 480, 1560, 480 },     // city -> military
-        { 1560, 480, 1780, 1080 },   // military -> mountains
-        { 480, 480, 320, 1150 },     // city -> marsh
-        { 320, 1150, 1024, 1780 }    // marsh -> village
-    };
-    const char *names[5] = { "village-city", "city-military", "military-mountains",
-                             "city-marsh", "marsh-village" };
+    // Shared graph nodes prevent separate endpoint searches from leaving
+    // disconnected spurs. Every biome node has at least two through-connections.
+    const int village = road_find_endpoint(1024, 1780, 240);
+    const int city = road_find_endpoint(480, 480, 240);
+    const int military = road_find_endpoint(1560, 480, 240);
+    const int marsh = road_find_endpoint(320, 1150, 300);
+    const int mountainSouth = road_find_endpoint(1780, 1380, 140);
+    const int coastEast = road_find_endpoint(1580, 1720, 180);
+    const int coastCenter = road_find_endpoint(1024, 1810, 180);
+    const int coastWest = road_find_endpoint(480, 1720, 180);
+    // Alternating east/west waypoints force real switchbacks across the range.
+    const int lacet1 = road_find_endpoint(1720, 680, 100);
+    const int lacet2 = road_find_endpoint(1940, 820, 100);
+    const int lacet3 = road_find_endpoint(1650, 960, 100);
+    const int lacet4 = road_find_endpoint(1930, 1130, 100);
+    const int lacet5 = road_find_endpoint(1640, 1270, 100);
+
     ROAD_ROUTES_TOTAL = 6;
-    for (int r = 0; r < 5; r++) {
-        const int start = road_find_endpoint(routes[r][0], routes[r][1], 260);
-        const int goal = road_find_endpoint(routes[r][2], routes[r][3], 360);
-        if (start < 0 || goal < 0) {
-            char buf[256]; snprintf(buf, sizeof(buf), "route %s: endpoint not found", names[r]);
-            ROAD_REPORT.push_back(buf); continue;
+    auto addRoute = [&](const char *name, const std::vector<int>& nodes, bool mountainTunnel) {
+        bool ok = nodes.size() >= 2;
+        for (size_t k = 0; k < nodes.size(); k++) if (nodes[k] < 0) ok = false;
+        std::vector<int> path;
+        for (size_t seg = 0; ok && seg + 1 < nodes.size(); seg++) {
+            std::vector<int> part = road_astar(nodes[seg], nodes[seg + 1]);
+            if (part.empty()) { ok = false; break; }
+            const size_t first = path.empty() ? 0 : 1;
+            for (size_t k = first; k < part.size(); k++) path.push_back(part[k]);
         }
-        std::vector<int> path = road_astar(start, goal);
-        if (path.empty()) {
-            char buf[256]; snprintf(buf, sizeof(buf), "route %s: A* failed", names[r]);
-            ROAD_REPORT.push_back(buf); continue;
+        if (!ok || path.size() < 2) {
+            char buf[256]; snprintf(buf, sizeof(buf), "route %s: endpoint or A* failed", name);
+            ROAD_REPORT.push_back(buf);
+            return;
         }
         double routeGrade = 0.0;
-        std::vector<RoadPoint> pts = road_profile(path, &routeGrade);
+        std::vector<RoadPoint> pts = road_profile(path, &routeGrade, mountainTunnel);
         roads_stamp(pts);
+        roads_measure_route(pts);
         ROAD_ROUTES_OK++;
         char buf[256];
         snprintf(buf, sizeof(buf), "route %s: %.1f blocks, %d samples, max grade %.4f",
-                 names[r], pts.empty() ? 0.0 : pts.back().s, (int)pts.size(), routeGrade);
+                 name, pts.back().s, (int)pts.size(), routeGrade);
         ROAD_REPORT.push_back(buf);
-    }
-
-    // East-west coastal road: mountains -> coast -> village coast -> marsh.
-    // Intermediate waypoints keep it along the reduced southern shoreline.
-    const int coast[5][2] = {
-        { 1780, 1380 }, { 1580, 1720 }, { 1024, 1810 }, { 480, 1720 }, { 320, 1150 }
     };
-    std::vector<int> coastal;
-    bool coastOK = true;
-    for (int seg = 0; seg < 4; seg++) {
-        const int start = road_find_endpoint(coast[seg][0], coast[seg][1], seg == 0 ? 340 : 220);
-        const int goal = road_find_endpoint(coast[seg + 1][0], coast[seg + 1][1], seg == 3 ? 360 : 220);
-        if (start < 0 || goal < 0) { coastOK = false; break; }
-        std::vector<int> part = road_astar(start, goal);
-        if (part.empty()) { coastOK = false; break; }
-        const size_t first = coastal.empty() ? 0 : 1;
-        for (size_t k = first; k < part.size(); k++) coastal.push_back(part[k]);
-    }
-    if (coastOK && coastal.size() > 1) {
-        double routeGrade = 0.0;
-        std::vector<RoadPoint> pts = road_profile(coastal, &routeGrade);
-        roads_stamp(pts);
-        ROAD_ROUTES_OK++;
-        char buf[256];
-        snprintf(buf, sizeof(buf), "route coastal-mountains-marsh: %.1f blocks, %d samples, max grade %.4f",
-                 pts.empty() ? 0.0 : pts.back().s, (int)pts.size(), routeGrade);
-        ROAD_REPORT.push_back(buf);
-    } else {
-        ROAD_REPORT.push_back("route coastal-mountains-marsh: A* failed");
-    }
+
+    addRoute("village-city", { village, city }, false);
+    addRoute("city-military", { city, military }, false);
+    addRoute("city-marsh", { city, marsh }, false);
+    addRoute("marsh-village", { marsh, village }, false);
+    addRoute("military-mountain-lacets",
+             { military, lacet1, lacet2, lacet3, lacet4, lacet5, mountainSouth }, true);
+    addRoute("coastal-mountain-marsh",
+             { mountainSouth, coastEast, coastCenter, coastWest, marsh }, false);
     roads_finalize();
     free(ROAD_BASE_H); ROAD_BASE_H = NULL;
     free(ROAD_BASE_TOP); ROAD_BASE_TOP = NULL;
@@ -578,6 +611,8 @@ static void roads_report(FILE *f) {
     fprintf(f, "road works: mountain tunnels=%d viaducts=%d, marsh bridges=%d embankments=%d\n",
             ROAD_MOUNTAIN_TUNNELS, ROAD_MOUNTAIN_VIADUCTS,
             ROAD_MARSH_BRIDGES, ROAD_MARSH_EMBANKMENTS);
+    fprintf(f, "road width: %.1f blocks; mountain max road altitude=%d; longest land viaduct run=%.1f blocks\n",
+            2.0 * ROAD_RADIUS, ROAD_MOUNTAIN_MAX_ALT, ROAD_MAX_VIADUCT_RUN);
     fprintf(f, "road max grade: %.6f (limit %.2f), max rise per 5 blocks=%d, 5-block window violations=%d\n",
             ROAD_MAX_GRADE, ROAD_GRADE_LIMIT, ROAD_MAX_DELTA5, ROAD_GRADE_VIOLATIONS);
     fprintf(f, "road connectivity: %d/%d columns (%.2f%%)\n", ROAD_CONNECTED, ROAD_TOTAL,

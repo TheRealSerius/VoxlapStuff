@@ -153,16 +153,20 @@ static void generate(unsigned int sd) {
             double n1 = fbm(x / 512.0, y / 512.0, 1.3, 4);
             double n2 = fbm(x / 64.0, y / 64.0, 7.7, 3);
             double rolling = noise3d(x / 220.0, y / 220.0, 4.2, 255);
+            double fine = noise3d(x / 9.0, y / 9.0, 19.3, 255);
 
             // Land sits above the bottom-most water layer. Plains get broad
             // hills plus small detail; city and military stay usable/flat.
-            double hPlains = 228.0 + n1 * 30.0 + n2 * 8.0 + rolling * 10.0;
+            double hPlains = 228.0 + n1 * 36.0 + n2 * 12.0 + rolling * 14.0 + fine * 3.0;
             double hCity = 228.0 + n2 * 2.0;
             double hMil = 232.0 + n2 * 2.0;
-            double ridge = 1.0 - fabs(noise3d(x / 180.0, y / 180.0, 5.5, 255));
-            double ridge2 = 1.0 - fabs(noise3d(x / 65.0, y / 65.0, 6.5, 255));
-            double hMtn = 230.0 - ridge * ridge * 150.0 - ridge2 * ridge2 * 18.0
-                          + n1 * 14.0 + n2 * 4.0;
+            // Warped multifractal uplift instead of zero-crossing ridges:
+            // broad massifs and peaks, without branching "worm" patterns.
+            double mwx = x + 70.0 * noise3d(x / 180.0, y / 180.0, 15.2, 255);
+            double mwy = y + 70.0 * noise3d(x / 180.0, y / 180.0, 18.6, 255);
+            double mountain = fbm(mwx / 240.0, mwy / 240.0, 5.5, 5);
+            double uplift = clampd(0.55 + mountain * 1.4, 0.0, 1.2);
+            double hMtn = 232.0 - uplift * 150.0 + n1 * 10.0 + n2 * 5.0 + fine * 2.0;
             double hMarsh = 238.0 + n1 * 5.0 + n2 * 2.0;
             double hVil = 228.0 + n1 * 7.0 + n2 * 3.0;
 
@@ -179,10 +183,15 @@ static void generate(unsigned int sd) {
             // no accidental inland sea can appear.
             double poolN = fbm(x / 105.0, y / 105.0, 21.3, 3);
             double chain = 1.0 - fabs(noise3d(x / 170.0, y / 170.0, 27.4, 255));
-            double pools = smoothstep((poolN - 0.03) / 0.11);
-            double channels = smoothstep((chain - 0.82) / 0.12) * 0.65;
+            double pools = smoothstep((poolN - 0.07) / 0.10);
+            double channels = smoothstep((chain - 0.86) / 0.12) * 0.55;
             double marshWater = (pools > channels ? pools : channels) *
                                 smoothstep((wMarsh - 0.30) / 0.45);
+            // Keep marsh water away from every map edge; only the southern
+            // sea is allowed to meet the boundary.
+            double edgeX = smoothstep(x / 180.0) * smoothstep((VSID - 1 - x) / 180.0);
+            double edgeY = smoothstep(y / 180.0) * smoothstep((VSID - 1 - y) / 180.0);
+            marshWater *= edgeX * edgeY;
             double waterMask = sea > marshWater ? sea : marshWater;
             if (waterMask > 0.0)
                 h = h * (1.0 - waterMask) + Z_WATER * waterMask;
@@ -208,7 +217,7 @@ static void generate(unsigned int sd) {
             BIOME[i] = (unsigned char)b;
 
             // Richer, distinct biome palettes with broad and fine variation.
-            double tint = n2 * 8.0 + n1 * 5.0;
+            double tint = n2 * 8.0 + n1 * 5.0 + fine * 5.0;
             Col cPlains = col3(66 + tint, 104 + tint, 38 + tint * 0.4);
             Col cCity = col3(105 + tint * 0.35, 100 + tint * 0.35, 92 + tint * 0.35);
             Col cMil = col3(103 + tint * 0.5, 108 + tint * 0.5, 68 + tint * 0.3);
@@ -221,8 +230,8 @@ static void generate(unsigned int sd) {
             c.b = (cPlains.b * wPlains + cCity.b * wCity + cMil.b * wMil + cMtn.b * wMtn + cMarsh.b * wMarsh + cVil.b * wVil) / W;
 
             // Broad, noisy snow line: no high-frequency "wormy" threshold.
-            double snowLine = 120.0 + 14.0 * noise3d(x / 260.0, y / 260.0, 44.0, 255);
-            double snow = smoothstep((snowLine - hi) / 26.0) * clampd(wMtn * 1.5, 0.0, 1.0);
+            double snowLine = 96.0 + 10.0 * noise3d(x / 260.0, y / 260.0, 44.0, 255);
+            double snow = smoothstep((snowLine - hi) / 20.0) * clampd(wMtn * 1.5, 0.0, 1.0);
             if (snow > 0.0) c = mixc(c, col3(235, 240, 245), snow);
 
             if (water) {

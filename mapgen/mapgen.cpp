@@ -3,9 +3,10 @@
 // (Tom Dobrowolski / Ken Silverman, non-commercial license, see pyspades).
 // VXL slab writer follows the public-domain stb/nothings save_vxl() layout.
 //
-// Milestone 1.1: richer classicgen-style terrain, 5 smoothly blended biomes,
-// water at the lowest possible voxel level (z=255), VXL + PNG + CSV + report.
-// Roads, underground networks and KVX model placement come in later milestones.
+// Milestone 2: richer classicgen-style terrain, 5 smoothly blended biomes,
+// bottom-level water (z=255), connected A* roads with strict 1/5 grade,
+// viaducts/tunnels, VXL + PNG + CSV + report output.
+// Underground networks and KVX model placement come in later milestones.
 //
 // Usage: mapgen.exe [seed] [outdir]
 //   no args   -> random seed, output in outputYYYYMMDD_HHMMSS\
@@ -350,6 +351,9 @@ static void write_png(const char *path, int w, int h, const unsigned char *rgb) 
     fclose(f);
 }
 
+//----------------------------- road network --------------------------------
+#include "roads.h"
+
 //----------------------------- VXL writer ----------------------------------
 static void put32le(FILE *f, unsigned v) {
     fputc(v & 255, f); fputc((v >> 8) & 255, f);
@@ -375,6 +379,7 @@ static void write_vxl(const char *path) {
 
     for (int y = 0; y < VSID; y++) {
         for (int x = 0; x < VSID; x++) {
+            if (roads_write_special(f, x, y)) continue;
             const int i = y * VSID + x;
             int h = H[i];
             int maxN = h;
@@ -429,6 +434,8 @@ int main(int argc, char **argv) {
 
     generate(sd);
     printf("terrain generated in %.1fs\n", (double)(clock() - t0) / CLOCKS_PER_SEC);
+    roads_generate();
+    printf("roads generated in %.1fs\n", (double)(clock() - t0) / CLOCKS_PER_SEC);
 
     char path[1024];
     snprintf(path, sizeof(path), "%s\\map.vxl", outdir); write_vxl(path);
@@ -474,6 +481,8 @@ int main(int argc, char **argv) {
     write_png(path, P, P, biom.data());
     snprintf(path, sizeof(path), "%s\\heights512.png", outdir);
     write_png(path, P, P, heights.data());
+    snprintf(path, sizeof(path), "%s\\roads512.png", outdir);
+    roads_write_debug(path);
 
     // Height table: one "x,y,z" line per column (z = top solid voxel).
     snprintf(path, sizeof(path), "%s\\heightmap.csv", outdir);
@@ -508,6 +517,7 @@ int main(int argc, char **argv) {
         fprintf(f, "VXL color alpha: 128\n");
         for (int b = 0; b < 7; b++)
             fprintf(f, "biome %-9s: %d columns (%.1f%%)\n", BIOME_NAMES[b], counts[b], 100.0 * counts[b] / (VSID * VSID));
+        roads_report(f);
         fprintf(f, "total time: %.1fs\n", (double)(clock() - t0) / CLOCKS_PER_SEC);
         fclose(f);
     }

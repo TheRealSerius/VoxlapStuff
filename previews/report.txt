@@ -20,4 +20,12 @@ route marsh-village: 998.5 blocks, 1419 samples, max grade 0.2000
 road columns: ground=34903 viaduct=783 tunnel=0 total=35686
 road max grade: 0.200000 (limit 0.20), max rise per 5 blocks=1, 5-block window violations=0
 road connectivity: 35686/35686 columns (100.00%)
-total time: 5.7s
+underground walk columns: 17214
+underground network 1: entrance 438,514 floor z=229, stairs 47 samples (dir 3)
+underground network 2: entrance 1575,473 floor z=231, stairs 44 samples (dir 7)
+underground network 3: entrance 1631,981 floor z=231, stairs 44 samples (dir 7)
+underground connector metro-lab: 66 grid points
+underground connector lab-mine: 33 grid points
+underground connectivity: 16752/17214 columns (97.32%), hubs=3/3, max step=0, clearance errors=229, floor conflicts=288
+underground navigable: NO
+total time: 5.6s

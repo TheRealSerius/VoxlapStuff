@@ -3,8 +3,8 @@
 // (Tom Dobrowolski / Ken Silverman, non-commercial license, see pyspades).
 // VXL slab writer follows the public-domain stb/nothings save_vxl() layout.
 //
-// Milestone 1: classicgen-style terrain, 5 smoothly blended biomes, fixed
-// water level with a southern coast, VXL + PNG + height CSV + report output.
+// Milestone 1.1: richer classicgen-style terrain, 5 smoothly blended biomes,
+// water at the lowest possible voxel level (z=255), VXL + PNG + CSV + report.
 // Roads, underground networks and KVX model placement come in later milestones.
 //
 // Usage: mapgen.exe [seed] [outdir]
@@ -24,7 +24,8 @@
 
 #define VSID 2048
 #define MAXZ 256
-#define Z_WATER 215
+#define Z_WATER 255
+#define Z_LAND_MAX 254
 
 //------------------------- classicgen Perlin noise -------------------------
 static unsigned int seed = 0;
@@ -116,6 +117,7 @@ static inline Col col3(double r, double g, double b) { Col c = { r, g, b }; retu
 static int *H = NULL;            // top solid z per column (voxlap z: 0=ceiling, 255=floor)
 static unsigned *TOP = NULL;     // 0xRRGGBB top color per column (water blend included)
 static unsigned char *BIOME = NULL;
+static unsigned char *WATER = NULL;  // 1 = water surface at Z_WATER
 static const char *BIOME_NAMES[7] = { "plains", "city", "military", "mountains", "marsh", "village", "sea" };
 
 //-------------------------- terrain generation -----------------------------
@@ -126,14 +128,17 @@ static void generate(unsigned int sd) {
     H = (int *)malloc(sizeof(int) * N);
     TOP = (unsigned *)malloc(sizeof(unsigned) * N);
     BIOME = (unsigned char *)malloc(N);
-    if (!H || !TOP || !BIOME) { fprintf(stderr, "out of memory\n"); exit(1); }
+    WATER = (unsigned char *)malloc(N);
+    if (!H || !TOP || !BIOME || !WATER) { fprintf(stderr, "out of memory\n"); exit(1); }
 
     for (int y = 0; y < VSID; y++) {
         for (int x = 0; x < VSID; x++) {
             const int i = y * VSID + x;
-            // Domain warp: harmonious, non-circular biome boundaries.
-            double wx = x + 90.0 * noise3d(x / 256.0, y / 256.0, 3.7, 255);
-            double wy = y + 90.0 * noise3d(x / 256.0, y / 256.0, 8.1, 255);
+            // Two-scale domain warp: irregular, harmonious biome boundaries.
+            double wx = x + 150.0 * noise3d(x / 256.0, y / 256.0, 3.7, 255)
+                          + 55.0 * noise3d(x / 73.0, y / 73.0, 12.4, 255);
+            double wy = y + 150.0 * noise3d(x / 256.0, y / 256.0, 8.1, 255)
+                          + 55.0 * noise3d(x / 73.0, y / 73.0, 17.9, 255);
 
             double wCity = blob(wx, wy, 480, 480, 620);     // north-west
             double wMil = blob(wx, wy, 1560, 480, 560);     // north-east
@@ -147,31 +152,50 @@ static void generate(unsigned int sd) {
 
             double n1 = fbm(x / 512.0, y / 512.0, 1.3, 4);
             double n2 = fbm(x / 64.0, y / 64.0, 7.7, 3);
+            double rolling = noise3d(x / 220.0, y / 220.0, 4.2, 255);
 
-            double hPlains = 205.0 + n1 * 18.0 + n2 * 4.0;
-            double hCity = 202.0 + n2 * 1.5;
-            double hMil = 206.0 + n2 * 1.0;
+            // Land sits above the bottom-most water layer. Plains get broad
+            // hills plus small detail; city and military stay usable/flat.
+            double hPlains = 228.0 + n1 * 30.0 + n2 * 8.0 + rolling * 10.0;
+            double hCity = 228.0 + n2 * 2.0;
+            double hMil = 232.0 + n2 * 2.0;
             double ridge = 1.0 - fabs(noise3d(x / 180.0, y / 180.0, 5.5, 255));
-            double hMtn = 205.0 - ridge * ridge * 130.0 + n1 * 10.0;
-            double hMarsh = 212.0 + n1 * 3.0 + n2 * 1.5;
-            double hVil = 204.0 + n1 * 4.0 + n2 * 2.0;
+            double ridge2 = 1.0 - fabs(noise3d(x / 65.0, y / 65.0, 6.5, 255));
+            double hMtn = 230.0 - ridge * ridge * 150.0 - ridge2 * ridge2 * 18.0
+                          + n1 * 14.0 + n2 * 4.0;
+            double hMarsh = 238.0 + n1 * 5.0 + n2 * 2.0;
+            double hVil = 228.0 + n1 * 7.0 + n2 * 3.0;
 
             double h = (hPlains * wPlains + hCity * wCity + hMil * wMil +
                         hMtn * wMtn + hMarsh * wMarsh + hVil * wVil) / W;
 
-            // Southern sea: fixed water level, coast only in the south,
-            // no coast on the map edges.
+            // Southern sea. As in mapmaker/biomes, water is forced to the
+            // lowest level instead of floating at an arbitrary altitude.
             double ycoast = 1830.0 + 120.0 * noise3d(x / 300.0, 0.0, 2.2, 255);
-            double s = smoothstep((y - (ycoast - 30.0)) / 60.0);
-            if (s > 0.0) {
-                double t = clampd((y - ycoast) / (VSID - ycoast), 0.0, 1.0);
-                double hsea = Z_WATER + 2.0 + t * 30.0;
-                double m = h > hsea ? h : hsea;
-                h = h * (1.0 - s) + m * s;
-            }
+            double sea = smoothstep((y - (ycoast - 40.0)) / 110.0);
+
+            // Irregular marsh pools and shallow connecting channels, also
+            // bottoming out at z=255. Elsewhere land is capped at z=254 so
+            // no accidental inland sea can appear.
+            double poolN = fbm(x / 105.0, y / 105.0, 21.3, 3);
+            double chain = 1.0 - fabs(noise3d(x / 170.0, y / 170.0, 27.4, 255));
+            double pools = smoothstep((poolN - 0.03) / 0.11);
+            double channels = smoothstep((chain - 0.82) / 0.12) * 0.65;
+            double marshWater = (pools > channels ? pools : channels) *
+                                smoothstep((wMarsh - 0.30) / 0.45);
+            double waterMask = sea > marshWater ? sea : marshWater;
+            if (waterMask > 0.0)
+                h = h * (1.0 - waterMask) + Z_WATER * waterMask;
+
+            bool water = waterMask > 0.985;
+            if (water) h = Z_WATER;
+            else if (h > Z_LAND_MAX) h = Z_LAND_MAX;
             h = clampd(h, 2.0, 255.0);
             int hi = (int)floor(h + 0.5);
+            if (water) hi = Z_WATER;
+            else if (hi > Z_LAND_MAX) hi = Z_LAND_MAX;
             H[i] = hi;
+            WATER[i] = water ? 1 : 0;
 
             // Biome id (for the debug PNG and later model placement).
             int b = 0; double best = wPlains;
@@ -180,29 +204,34 @@ static void generate(unsigned int sd) {
             if (wMtn > best) { best = wMtn; b = 3; }
             if (wMarsh > best) { best = wMarsh; b = 4; }
             if (wVil > best) { best = wVil; b = 5; }
-            if (hi > Z_WATER) b = 6;
+            if (water) b = 6;
             BIOME[i] = (unsigned char)b;
 
-            // Base color: weighted blend of the biome palettes.
-            Col cPlains = col3(72 + n2 * 6, 80 + n2 * 6, 32);
-            Col cCity = col3(85, 85, 88);
-            Col cMil = col3(95, 100, 70);
-            Col cMtn = col3(105, 105, 110);
-            Col cMarsh = col3(62, 72, 42);
-            Col cVil = col3(75, 85, 35);
+            // Richer, distinct biome palettes with broad and fine variation.
+            double tint = n2 * 8.0 + n1 * 5.0;
+            Col cPlains = col3(66 + tint, 104 + tint, 38 + tint * 0.4);
+            Col cCity = col3(105 + tint * 0.35, 100 + tint * 0.35, 92 + tint * 0.35);
+            Col cMil = col3(103 + tint * 0.5, 108 + tint * 0.5, 68 + tint * 0.3);
+            Col cMtn = col3(120 + tint * 0.4, 115 + tint * 0.4, 110 + tint * 0.4);
+            Col cMarsh = col3(55 + tint * 0.5, 82 + tint * 0.6, 45 + tint * 0.3);
+            Col cVil = col3(80 + tint * 0.6, 110 + tint * 0.7, 40 + tint * 0.3);
             Col c = col3(0, 0, 0);
             c.r = (cPlains.r * wPlains + cCity.r * wCity + cMil.r * wMil + cMtn.r * wMtn + cMarsh.r * wMarsh + cVil.r * wVil) / W;
             c.g = (cPlains.g * wPlains + cCity.g * wCity + cMil.g * wMil + cMtn.g * wMtn + cMarsh.g * wMarsh + cVil.g * wVil) / W;
             c.b = (cPlains.b * wPlains + cCity.b * wCity + cMil.b * wMil + cMtn.b * wMtn + cMarsh.b * wMarsh + cVil.b * wVil) / W;
 
-            // Rock on steep slopes (needs neighbor heights: computed below
-            // in a second pass; here we approximate with the noise gradient).
-            double slope = fabs(n2) * 2.0;
-            c = mixc(c, col3(140, 125, 115), clampd((slope - 1.0) / 3.0, 0.0, 1.0) * 0.7);
-            // Snow caps on high mountains (low z = high altitude).
-            if (hi < 110) c = mixc(c, col3(235, 240, 245), clampd((110 - hi) / 30.0, 0.0, 1.0));
-            // Underwater: blend towards the water color with depth.
-            if (hi > Z_WATER) c = mixc(c, col3(50, 90, 130), clampd((hi - Z_WATER) / 8.0, 0.0, 1.0) * 0.85);
+            // Broad, noisy snow line: no high-frequency "wormy" threshold.
+            double snowLine = 120.0 + 14.0 * noise3d(x / 260.0, y / 260.0, 44.0, 255);
+            double snow = smoothstep((snowLine - hi) / 26.0) * clampd(wMtn * 1.5, 0.0, 1.0);
+            if (snow > 0.0) c = mixc(c, col3(235, 240, 245), snow);
+
+            if (water) {
+                // Flat water surface with subtle classicgen-like colour waves.
+                double wave = noise3d(x / 38.0, y / 38.0, 31.7, 255)
+                            + 0.5 * noise3d(x / 11.0, y / 11.0, 37.1, 255);
+                c = mixc(col3(25, 65, 92), col3(55, 105, 125),
+                         clampd(0.5 + wave * 0.7, 0.0, 1.0));
+            }
 
             TOP[i] = ((unsigned)clampd(c.r, 0, 255) << 16) |
                      ((unsigned)clampd(c.g, 0, 255) << 8) |
@@ -210,22 +239,29 @@ static void generate(unsigned int sd) {
         }
     }
 
-    // Second pass: real slope-based rock coloring + sun shading, using the
-    // actual height field (classicgen uses the same finite-difference idea).
+    // Second pass: real slope-based rock, shore foam/sand and sun shading.
     for (int y = 0; y < VSID; y++) {
         for (int x = 0; x < VSID; x++) {
             const int i = y * VSID + x;
-            int hL = H[y * VSID + (x > 0 ? x - 1 : x)];
-            int hR = H[y * VSID + (x < VSID - 1 ? x + 1 : x)];
-            int hU = H[(y > 0 ? y - 1 : y) * VSID + x];
-            int hD = H[(y < VSID - 1 ? y + 1 : y) * VSID + x];
+            const int left = y * VSID + (x > 0 ? x - 1 : x);
+            const int right = y * VSID + (x < VSID - 1 ? x + 1 : x);
+            const int up = (y > 0 ? y - 1 : y) * VSID + x;
+            const int down = (y < VSID - 1 ? y + 1 : y) * VSID + x;
+            int hL = H[left], hR = H[right], hU = H[up], hD = H[down];
             double slope = (abs(hL - hR) + abs(hU - hD)) * 0.5;
+            int waterN = WATER[left] + WATER[right] + WATER[up] + WATER[down];
             double r = (TOP[i] >> 16) & 255, g = (TOP[i] >> 8) & 255, b = TOP[i] & 255;
             Col c = col3(r, g, b);
-            if (BIOME[i] != 6)
-                c = mixc(c, col3(140, 125, 115), clampd((slope - 1.5) / 3.0, 0.0, 1.0) * 0.8);
-            double shade = clampd(1.0 + (hL - hR) * 0.06 + (hU - hD) * 0.03, 0.75, 1.25);
-            c.r *= shade; c.g *= shade; c.b *= shade;
+            if (WATER[i]) {
+                double foam = clampd((4 - waterN) * 0.16, 0.0, 0.55);
+                c = mixc(c, col3(145, 180, 185), foam);
+            } else {
+                if (waterN > 0 && slope < 2.5)
+                    c = mixc(c, col3(150, 138, 96), 0.25 + waterN * 0.08);
+                c = mixc(c, col3(135, 120, 105), clampd((slope - 1.5) / 3.0, 0.0, 1.0) * 0.82);
+                double shade = clampd(1.0 + (hL - hR) * 0.06 + (hU - hD) * 0.03, 0.72, 1.28);
+                c.r *= shade; c.g *= shade; c.b *= shade;
+            }
             TOP[i] = ((unsigned)clampd(c.r, 0, 255) << 16) |
                      ((unsigned)clampd(c.g, 0, 255) << 8) |
                      (unsigned)clampd(c.b, 0, 255);
@@ -354,7 +390,7 @@ static void write_vxl(const char *path) {
                 fputc(col & 255, f);       // B
                 fputc((col >> 8) & 255, f);  // G
                 fputc((col >> 16) & 255, f); // R
-                fputc(255, f);             // A
+                fputc(128, f);             // A (AoS convention)
             }
         }
     }
@@ -401,7 +437,7 @@ int main(int argc, char **argv) {
 
     // 512x512 preview (1 pixel = 4x4 columns) for quick inspection.
     const int P = 512, S = VSID / P;
-    std::vector<unsigned char> prev(P * P * 3), biom(P * P * 3);
+    std::vector<unsigned char> prev(P * P * 3), biom(P * P * 3), heights(P * P * 3);
     const unsigned char bpal[7][3] = {
         { 120, 140, 70 }, { 160, 160, 160 }, { 140, 150, 90 },
         { 200, 200, 205 }, { 90, 110, 70 }, { 220, 190, 90 }, { 40, 80, 160 }
@@ -412,6 +448,11 @@ int main(int argc, char **argv) {
             prev[(y * P + x) * 3 + 0] = (TOP[i] >> 16) & 255;
             prev[(y * P + x) * 3 + 1] = (TOP[i] >> 8) & 255;
             prev[(y * P + x) * 3 + 2] = TOP[i] & 255;
+            int altitude = 255 - H[i];
+            unsigned char hv = (unsigned char)clampd(altitude, 0, 255);
+            heights[(y * P + x) * 3 + 0] = hv;
+            heights[(y * P + x) * 3 + 1] = hv;
+            heights[(y * P + x) * 3 + 2] = hv;
             unsigned char b = BIOME[i];
             biom[(y * P + x) * 3 + 0] = bpal[b][0];
             biom[(y * P + x) * 3 + 1] = bpal[b][1];
@@ -422,6 +463,8 @@ int main(int argc, char **argv) {
     write_png(path, P, P, prev.data());
     snprintf(path, sizeof(path), "%s\\biomes512.png", outdir);
     write_png(path, P, P, biom.data());
+    snprintf(path, sizeof(path), "%s\\heights512.png", outdir);
+    write_png(path, P, P, heights.data());
 
     // Height table: one "x,y,z" line per column (z = top solid voxel).
     snprintf(path, sizeof(path), "%s\\heightmap.csv", outdir);
@@ -434,17 +477,26 @@ int main(int argc, char **argv) {
     }
 
     // Generation report.
-    int hmin = 256, hmax = 0, counts[7] = { 0 };
+    int hmin = 256, hmax = 0, landMin = 256, landMax = 0, waterCount = 0;
+    int counts[7] = { 0 };
     for (int i = 0; i < VSID * VSID; i++) {
         if (H[i] < hmin) hmin = H[i];
         if (H[i] > hmax) hmax = H[i];
         counts[BIOME[i]]++;
+        if (WATER[i]) waterCount++;
+        else {
+            if (H[i] < landMin) landMin = H[i];
+            if (H[i] > landMax) landMax = H[i];
+        }
     }
     snprintf(path, sizeof(path), "%s\\report.txt", outdir);
     f = fopen(path, "wb");
     if (f) {
         fprintf(f, "mapgen report\nseed: %u\n", sd);
-        fprintf(f, "height z: min=%d max=%d (water level z=%d)\n", hmin, hmax, Z_WATER);
+        fprintf(f, "height z: min=%d max=%d\n", hmin, hmax);
+        fprintf(f, "land height z: min=%d max=%d\n", landMin, landMax);
+        fprintf(f, "water: z=%d (lowest possible), %d columns (%.2f%%)\n", Z_WATER, waterCount, 100.0 * waterCount / (VSID * VSID));
+        fprintf(f, "VXL color alpha: 128\n");
         for (int b = 0; b < 7; b++)
             fprintf(f, "biome %-9s: %d columns (%.1f%%)\n", BIOME_NAMES[b], counts[b], 100.0 * counts[b] / (VSID * VSID));
         fprintf(f, "total time: %.1fs\n", (double)(clock() - t0) / CLOCKS_PER_SEC);

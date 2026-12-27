@@ -2,30 +2,33 @@ mapgen report
 seed: 12345
 height z: min=44 max=255
 land height z: min=44 max=254
-water: z=255 (lowest possible), 564804 columns (13.47%)
-water sea: 147833 (3.52%), marsh lake: 335265 (7.99%), river: 72354 (1.73%), delta: 9352 (0.22%)
-marsh core: water 335265/571978 columns (58.62%), banks 3/2/1 blocks high: 16943/57549/73783
+water: z=255 (lowest possible), 565900 columns (13.49%)
+water sea: 147833 (3.52%), marsh lake: 336361 (8.02%), river: 72354 (1.73%), delta: 9352 (0.22%)
+marsh core: water 336361/578110 columns (58.18%), banks 3/2/1 blocks high: 19032/71081/49725
 VXL color alpha: 128
-biome plains   : 1281015 columns (30.5%)
-biome city     : 560469 columns (13.4%)
-biome military : 463743 columns (11.1%)
-biome mountains: 650196 columns (15.5%)
-biome marsh    : 571978 columns (13.6%)
-biome village  : 519070 columns (12.4%)
-biome sea      : 147833 columns (3.5%)
-north ground altitude above bottom (target >=40): city min/max=40/48 land=532279; military min/max=40/126 land=450827
+biome plains   : 1028496 columns (24.5%), base land z=166..254
+biome city     : 560805 columns (13.4%), base land z=210..215
+biome military : 463743 columns (11.1%), base land z=129..215
+biome mountains: 647132 columns (15.4%), base land z=44..238
+biome marsh    : 578110 columns (13.8%), base land z=231..254
+biome village  : 516878 columns (12.3%), base land z=210..254
+biome sea      : 147833 columns (3.5%), base land z=256..0
+biome industrial: 251307 columns (6.0%), base land z=135..254
+industrial/marsh surface ratio: 0.435 (target about 0.500)
+north ground altitude above bottom (target >=40): city min/max=40/45 land=532615; military min/max=40/126 land=450827
 heightmap.csv: 4194304 rows (debug only; client reads map.vxl; Calc row limit is 1048576)
 roads: 6/6 routes completed
-route village-city: 1606.0 blocks, 2105 samples, max grade 0.2000
-route city-military: 1310.3 blocks, 1742 samples, max grade 0.2000
-route city-marsh: 1410.3 blocks, 1916 samples, max grade 0.2000
-route marsh-village: 1316.6 blocks, 1697 samples, max grade 0.2000
-route military-mountain-lacets: 2514.5 blocks, 3312 samples, max grade 0.2000
-route coastal-mountain-marsh: 3027.8 blocks, 3935 samples, max grade 0.2000
-road columns: ground=109652 viaduct/bridge=988 tunnel=16955 embankment=2922 total=130517
-road works: mountain tunnels=16051 viaducts=0 embankments=1887, marsh bridges=845 embankments=496
+route village-city: 1569.5 blocks, 1924 samples, max grade 0.2000
+route city-military: 1084.0 blocks, 1088 samples, max grade 0.2000
+route city-industrial: 910.3 blocks, 1243 samples, max grade 0.2000
+route industrial-village: 719.1 blocks, 826 samples, max grade 0.2000
+route military-mountain-lacets: 2652.7 blocks, 2696 samples, max grade 0.2000
+route coastal-mountain-marsh-industrial: 3778.7 blocks, 4870 samples, max grade 0.2000
+road columns: ground=116445 viaduct/bridge=1323 tunnel=12778 embankment=2153 total=132699
+road works: mountain tunnels=12616 viaducts=0 embankments=830, marsh bridges=1147 embankments=825
 road width: 14.0 blocks; mountain max road altitude=90; longest land viaduct run=0.0 blocks
+tunnel clearance: 9 blocks minimum; roof/clearance errors=0; mountain centerline=straight grid segments
 road max grade: 0.200000 (limit 0.20), max rise per 5 blocks=1, 5-block window violations=0
-road connectivity: 130517/130517 columns (100.00%)
+road connectivity: 132699/132699 columns (100.00%)
 undergrounds: disabled, replacement assets pending from Simon
-total time: 10.1s
+total time: 9.6s

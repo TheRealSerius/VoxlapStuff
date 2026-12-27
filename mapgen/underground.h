@@ -10,11 +10,12 @@ struct UgInterval { int z0, z1; };
 struct UgColumn {
     int index;
     int floorZ;
+    int airTop;
     unsigned color;
     unsigned char kind; // 1 metro, 2 lab, 3 mine, 4 connector, 5..7 stairs
     unsigned char walk;
     std::vector<UgInterval> cut;
-    UgColumn() : index(-1), floorZ(-1), color(0), kind(0), walk(0) {}
+    UgColumn() : index(-1), floorZ(-1), airTop(MAXZ), color(0), kind(0), walk(0) {}
 };
 
 static int *UG_ID = NULL;                 // column index -> UG_COLS index + 1
@@ -78,11 +79,10 @@ static void ug_cut(int i, int z0, int z1) {
     if (z0 < 0) z0 = 0;
     if (z1 >= MAXZ) z1 = MAXZ - 1;
     if (z0 > z1) return;
+    // Record the requested ceiling now. The actual cut is rebuilt once after
+    // the final floor is known, so overlapping stamps cannot cut a final floor.
     UgColumn &c = ug_column_for(i);
-    for (size_t k = 0; k < c.cut.size(); k++)
-        if (z0 >= c.cut[k].z0 && z1 <= c.cut[k].z1) return;
-    UgInterval in = { z0, z1 };
-    c.cut.push_back(in);
+    c.airTop = std::min(c.airTop, z0);
 }
 static void ug_walk(int i, int floorZ, unsigned color, int kind) {
     ug_cut(i, floorZ - 4, floorZ - 1);
@@ -357,6 +357,17 @@ static void underground_generate(unsigned int sd) {
             char buf[256]; snprintf(buf, sizeof(buf), "underground %s: no valid staircase", names[n]);
             UG_REPORT.push_back(buf);
         }
+
+    // Rebuild exactly one air interval per column from its final floor. This
+    // prevents an overlapping deeper stamp from cutting a shallower final floor.
+    for (size_t k = 0; k < UG_COLS.size(); k++) {
+        UgColumn &c = UG_COLS[k];
+        c.cut.clear();
+        if (c.walk && c.airTop < c.floorZ) {
+            UgInterval air = { c.airTop, c.floorZ - 1 };
+            c.cut.push_back(air);
+        }
+    }
 
     // Entrances can open a trench in the original surface. Recompute the actual
     // top solid voxel so top.png and heightmap.csv remain truthful.

@@ -251,7 +251,7 @@ static void generate(unsigned int sd) {
             double wVil = blob(wx, wy, 1024, 1780, 620);    // south coast
             // Central industrial zone, between marsh and mountains. Radius is
             // tuned against the reported marsh/industrial area ratio.
-            double wIndustrial = blob(wx, wy, 1020, 1120, 400);
+            double wIndustrial = blob(wx, wy, 1020, 1120, 430);
             double sum = wCity + wMil + wMtn + wMarsh + wVil + wIndustrial;
             double wPlains = sum < 1.0 ? 1.0 - sum : 0.0;
             double W = wPlains + sum;
@@ -364,6 +364,28 @@ static void generate(unsigned int sd) {
             // River and delta columns keep their underlying biome identity.
             BIOME[i] = (unsigned char)b;
 
+            // Flatten the dominant part of every constructible biome, not only
+            // the radial core. The dominance margin fades to zero at biome
+            // boundaries, and shore columns keep their natural water blend.
+            if (!water && b != 3 && b != 6) {
+                const double weights[7] = { wPlains, wCity, wMil, wMtn, wMarsh, wVil, wIndustrial };
+                const int own = b == BIOME_INDUSTRIAL ? 6 : b;
+                double second = 0.0;
+                for (int k = 0; k < 7; k++)
+                    if (k != own) second = std::max(second, weights[k]);
+                double flatW = smoothstep((best - second - 0.04) / 0.22);
+                if (waterMask > 0.05)
+                    flatW *= 1.0 - smoothstep((waterMask - 0.05) / 0.45);
+                double floorZ = 228.0;
+                if (b == 1) floorZ = 210.0;
+                else if (b == 2) floorZ = 208.0;
+                else if (b == 4) floorZ = 253.0;
+                else if (b == BIOME_INDUSTRIAL) floorZ = 220.0;
+                h = clampd(h * (1.0 - flatW) + floorZ * flatW, 2.0, Z_LAND_MAX);
+                hi = (int)floor(h + 0.5);
+                H[i] = hi;
+            }
+
             // Richer, distinct biome palettes with broad and fine variation.
             double tint = n2 * 8.0 + n1 * 5.0 + fine * 5.0;
             Col cPlains = col3(66 + tint, 104 + tint, 38 + tint * 0.4);
@@ -417,7 +439,7 @@ static void generate(unsigned int sd) {
     }
     for (int i = 0; i < N; i++) {
         const int b = BIOME[i];
-        if (WATER[i] || b < 0 || b >= BIOME_COUNT) continue;
+        if (WATER[i] || b >= BIOME_COUNT) continue;
         BIOME_Z_MIN[b] = std::min(BIOME_Z_MIN[b], H[i]);
         BIOME_Z_MAX[b] = std::max(BIOME_Z_MAX[b], H[i]);
     }

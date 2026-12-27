@@ -32,7 +32,9 @@ struct RoadOverlay {
 static std::vector<RoadOverlay> ROAD_OV;
 
 static int ROAD_ROUTES_OK = 0, ROAD_ROUTES_TOTAL = 0;
-static int ROAD_COUNTS[4] = { 0, 0, 0, 0 };
+static int ROAD_COUNTS[5] = { 0, 0, 0, 0, 0 }; // ground, bridge/viaduct, tunnel, embankment
+static int ROAD_MOUNTAIN_TUNNELS = 0, ROAD_MOUNTAIN_VIADUCTS = 0;
+static int ROAD_MARSH_BRIDGES = 0, ROAD_MARSH_EMBANKMENTS = 0;
 static int ROAD_GRADE_VIOLATIONS = 0;
 static int ROAD_MAX_DELTA5 = 0;
 static double ROAD_MAX_GRADE = 0.0;
@@ -353,8 +355,10 @@ static void roads_stamp(const std::vector<RoadPoint> &pts) {
                 const int fill = ground - rz; // positive: road above terrain
                 const int cut = rz - ground;  // positive: road below terrain
                 int kind = 1;
-                if (fill > 4 || (ROAD_BASE_WATER[i] && fill > 1)) kind = 2;
-                else if (cut >= 8) kind = 3;
+                const bool marsh = ROAD_BASE_BIOME[i] == 4;
+                if (ROAD_BASE_WATER[i] && fill > 1) kind = 2; // bridge over water
+                else if (fill > 4) kind = marsh ? 4 : 2;     // marsh embankment or viaduct
+                else if (cut >= 5) kind = 3;                 // mountain cut/tunnel
 
                 ROAD_D[i] = (float)d;
                 ROAD_Z[i] = rz;
@@ -366,7 +370,8 @@ static void roads_stamp(const std::vector<RoadPoint> &pts) {
                 BIOME[i] = ROAD_BASE_BIOME[i];
                 const unsigned asphalt = d <= 2.35 ? road_rgb(65, 65, 71) : road_rgb(110, 105, 88);
 
-                if (kind == 1) {
+                if (kind == 1 || kind == 4) {
+                    // Ground road or solid marsh embankment.
                     H[i] = rz;
                     TOP[i] = asphalt;
                     if (ROAD_BASE_WATER[i]) { WATER[i] = 0; BIOME[i] = 0; }
@@ -377,9 +382,9 @@ static void roads_stamp(const std::vector<RoadPoint> &pts) {
                     ov.groundColor = ROAD_BASE_TOP[i];
                     RoadInterval deck = { rz, rz + 1, road_rgb(105, 105, 100) };
                     ov.add.push_back(deck);
-                    // Slim pillars every 18 blocks on the centerline.
-                    if (d < 1.3 && ((int)floor(pts[k].s) % 18 == 0) && ground - 1 >= rz + 2) {
-                        RoadInterval pillar = { rz + 2, ground - 1, road_rgb(119, 114, 105) };
+                    // Slim pillars every 18 blocks, down to land or bottom water.
+                    if (d < 1.3 && ((int)floor(pts[k].s) % 18 == 0) && ground >= rz + 2) {
+                        RoadInterval pillar = { rz + 2, std::min(ground, MAXZ - 1), road_rgb(119, 114, 105) };
                         ov.add.push_back(pillar);
                     }
                     TOP[i] = asphalt; // top PNG shows the deck, CSV keeps ground H
@@ -388,7 +393,7 @@ static void roads_stamp(const std::vector<RoadPoint> &pts) {
                     ov.roadZ = rz;
                     ov.roadColor = asphalt;
                     ov.groundColor = ROAD_BASE_TOP[i];
-                    RoadInterval air = { rz - 4, rz - 1, 0 }; // 4-block clearance
+                    RoadInterval air = { rz - 5, rz - 1, 0 }; // 5-block clearance
                     ov.cut.push_back(air);
                     TOP[i] = ROAD_BASE_TOP[i]; // terrain remains visible above tunnel
                 }
@@ -405,6 +410,11 @@ static void roads_finalize() {
         if (!ROAD[i]) continue;
         ROAD_TOTAL++;
         ROAD_COUNTS[ROAD[i]]++;
+        const int biome = ROAD_BASE_BIOME[i], kind = ROAD[i];
+        if (biome == 3 && kind == 3) ROAD_MOUNTAIN_TUNNELS++;
+        if (biome == 3 && kind == 2) ROAD_MOUNTAIN_VIADUCTS++;
+        if (biome == 4 && kind == 2) ROAD_MARSH_BRIDGES++;
+        if (biome == 4 && kind == 4) ROAD_MARSH_EMBANKMENTS++;
         if (start < 0) start = i;
         if (ROAD_OVID[i]) {
             ROAD_SPECIAL[i] = 1;
@@ -462,7 +472,7 @@ static void roads_generate() {
     };
     const char *names[5] = { "village-city", "city-military", "military-mountains",
                              "city-marsh", "marsh-village" };
-    ROAD_ROUTES_TOTAL = 5;
+    ROAD_ROUTES_TOTAL = 6;
     for (int r = 0; r < 5; r++) {
         const int start = road_find_endpoint(routes[r][0], routes[r][1], 260);
         const int goal = road_find_endpoint(routes[r][2], routes[r][3], 360);
@@ -484,6 +494,35 @@ static void roads_generate() {
                  names[r], pts.empty() ? 0.0 : pts.back().s, (int)pts.size(), routeGrade);
         ROAD_REPORT.push_back(buf);
     }
+
+    // East-west coastal road: mountains -> coast -> village coast -> marsh.
+    // Intermediate waypoints keep it along the reduced southern shoreline.
+    const int coast[5][2] = {
+        { 1780, 1380 }, { 1580, 1720 }, { 1024, 1810 }, { 480, 1720 }, { 320, 1150 }
+    };
+    std::vector<int> coastal;
+    bool coastOK = true;
+    for (int seg = 0; seg < 4; seg++) {
+        const int start = road_find_endpoint(coast[seg][0], coast[seg][1], seg == 0 ? 340 : 220);
+        const int goal = road_find_endpoint(coast[seg + 1][0], coast[seg + 1][1], seg == 3 ? 360 : 220);
+        if (start < 0 || goal < 0) { coastOK = false; break; }
+        std::vector<int> part = road_astar(start, goal);
+        if (part.empty()) { coastOK = false; break; }
+        const size_t first = coastal.empty() ? 0 : 1;
+        for (size_t k = first; k < part.size(); k++) coastal.push_back(part[k]);
+    }
+    if (coastOK && coastal.size() > 1) {
+        double routeGrade = 0.0;
+        std::vector<RoadPoint> pts = road_profile(coastal, &routeGrade);
+        roads_stamp(pts);
+        ROAD_ROUTES_OK++;
+        char buf[256];
+        snprintf(buf, sizeof(buf), "route coastal-mountains-marsh: %.1f blocks, %d samples, max grade %.4f",
+                 pts.empty() ? 0.0 : pts.back().s, (int)pts.size(), routeGrade);
+        ROAD_REPORT.push_back(buf);
+    } else {
+        ROAD_REPORT.push_back("route coastal-mountains-marsh: A* failed");
+    }
     roads_finalize();
     free(ROAD_BASE_H); ROAD_BASE_H = NULL;
     free(ROAD_BASE_TOP); ROAD_BASE_TOP = NULL;
@@ -497,8 +536,8 @@ static void roads_generate() {
 static void roads_write_debug(const char *path) {
     const int P = 512, S = VSID / P;
     std::vector<unsigned char> rgb(P * P * 3);
-    const unsigned char colors[4][3] = {
-        { 0, 0, 0 }, { 235, 190, 55 }, { 55, 205, 235 }, { 235, 75, 55 }
+    const unsigned char colors[5][3] = {
+        { 0, 0, 0 }, { 235, 190, 55 }, { 55, 205, 235 }, { 235, 75, 55 }, { 235, 145, 55 }
     };
     for (int y = 0; y < P; y++) {
         for (int x = 0; x < P; x++) {
@@ -526,8 +565,11 @@ static void roads_write_debug(const char *path) {
 static void roads_report(FILE *f) {
     fprintf(f, "roads: %d/%d routes completed\n", ROAD_ROUTES_OK, ROAD_ROUTES_TOTAL);
     for (size_t i = 0; i < ROAD_REPORT.size(); i++) fprintf(f, "%s\n", ROAD_REPORT[i].c_str());
-    fprintf(f, "road columns: ground=%d viaduct=%d tunnel=%d total=%d\n",
-            ROAD_COUNTS[1], ROAD_COUNTS[2], ROAD_COUNTS[3], ROAD_TOTAL);
+    fprintf(f, "road columns: ground=%d viaduct/bridge=%d tunnel=%d embankment=%d total=%d\n",
+            ROAD_COUNTS[1], ROAD_COUNTS[2], ROAD_COUNTS[3], ROAD_COUNTS[4], ROAD_TOTAL);
+    fprintf(f, "road works: mountain tunnels=%d viaducts=%d, marsh bridges=%d embankments=%d\n",
+            ROAD_MOUNTAIN_TUNNELS, ROAD_MOUNTAIN_VIADUCTS,
+            ROAD_MARSH_BRIDGES, ROAD_MARSH_EMBANKMENTS);
     fprintf(f, "road max grade: %.6f (limit %.2f), max rise per 5 blocks=%d, 5-block window violations=%d\n",
             ROAD_MAX_GRADE, ROAD_GRADE_LIMIT, ROAD_MAX_DELTA5, ROAD_GRADE_VIOLATIONS);
     fprintf(f, "road connectivity: %d/%d columns (%.2f%%)\n", ROAD_CONNECTED, ROAD_TOTAL,

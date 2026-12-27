@@ -214,7 +214,14 @@ static std::vector<int> road_astar(int start, int goal) {
             const double step = (d < 4 ? 4.0 : 4.0 * sqrt(2.0));
             const int dh = abs(ROAD_BASE_H[fi] - ROAD_BASE_H[ci]);
             double cost = step + dh * dh * 1.8 + std::max(0, dh - 2) * 25.0;
-            if (ROAD_BASE_WATER[fi]) cost += 1200.0;
+            if (ROAD_BASE_WATER[fi]) {
+                const int waterBiome = ROAD_BASE_BIOME[fi];
+                // Marsh channels are meant to be bridged; avoid only long sea
+                // crossings. The old uniform penalty caused huge coastal detours.
+                if (waterBiome == 4) cost += 90.0;
+                else if (waterBiome == 6) cost += 900.0;
+                else cost += 220.0;
+            }
             if (ROAD_BASE_H[fi] < 110) cost += 150.0;
             if (ROAD[fi]) cost *= 0.70;
             const double nd = dist[cur] + cost;
@@ -357,8 +364,9 @@ static void roads_stamp(const std::vector<RoadPoint> &pts) {
                 int kind = 1;
                 const bool marsh = ROAD_BASE_BIOME[i] == 4;
                 if (ROAD_BASE_WATER[i] && fill > 1) kind = 2; // bridge over water
-                else if (fill > 4) kind = marsh ? 4 : 2;     // marsh embankment or viaduct
-                else if (cut >= 5) kind = 3;                 // mountain cut/tunnel
+                else if (marsh && fill > 1) kind = 4;         // low marsh embankment
+                else if (fill > 4) kind = 2;                  // mountain/plain viaduct
+                else if (cut >= 5) kind = 3;                  // mountain cut/tunnel
 
                 ROAD_D[i] = (float)d;
                 ROAD_Z[i] = rz;

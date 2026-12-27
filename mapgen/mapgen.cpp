@@ -136,11 +136,19 @@ static double segment_dist2(double px, double py, double ax, double ay, double b
     const double dx = px - (ax + vx * t), dy = py - (ay + vy * t);
     return dx * dx + dy * dy;
 }
-static double polyline_dist2(double x, double y, const int *pts, int count) {
+static double polyline_dist2(double x, double y, const std::vector<int>& pts) {
     double best = 1e30;
-    for (int k = 0; k + 1 < count; k++)
-        best = std::min(best, segment_dist2(x, y, pts[k * 2], pts[k * 2 + 1],
-                                           pts[k * 2 + 2], pts[k * 2 + 3]));
+    const int count = (int)pts.size() / 2;
+    for (int k = 0; k + 1 < count; k++) {
+        const double ax = pts[k * 2], ay = pts[k * 2 + 1];
+        const double bx = pts[k * 2 + 2], by = pts[k * 2 + 3];
+        // Channels never exceed 20 blocks including their banks. This broad
+        // phase keeps the detailed meander polylines inexpensive per column.
+        if (x < std::min(ax, bx) - 40.0 || x > std::max(ax, bx) + 40.0 ||
+            y < std::min(ay, by) - 40.0 || y > std::max(ay, by) + 40.0)
+            continue;
+        best = std::min(best, segment_dist2(x, y, ax, ay, bx, by));
+    }
     return best;
 }
 // North-east source, north-west passage, meanders through the marsh, then
@@ -154,10 +162,62 @@ static const int RIVER_DELTA_LEFT[] = { 960, 1810, 850, 1880, 770, 1960, 700, 20
 static const int RIVER_DELTA_MID[] = { 960, 1810, 1000, 1900, 970, 1980, 1024, 2047 };
 static const int RIVER_DELTA_RIGHT[] = { 960, 1810, 1100, 1880, 1180, 1970, 1260, 2047 };
 
+// Add rounded, alternating meanders between the named waypoints. Endpoints
+// stay fixed, so the river still crosses the NW, marsh and delta split exactly.
+static void river_curve(const int *raw, int count, double amplitude, std::vector<int>& out) {
+    const double pi = 3.14159265358979323846;
+    std::vector<int> points;
+    points.push_back(raw[0]); points.push_back(raw[1]);
+    for (int k = 0; k + 1 < count; k++) {
+        const double ax = raw[k * 2], ay = raw[k * 2 + 1];
+        const double bx = raw[k * 2 + 2], by = raw[k * 2 + 3];
+        const double vx = bx - ax, vy = by - ay;
+        const double len = hypot(vx, vy);
+        if (len < 0.001) continue;
+        const int steps = std::max(2, (int)ceil(len / 26.0));
+        const int waves = len > 480.0 ? 3 : (len > 220.0 ? 2 : 1);
+        const double amp = std::min(amplitude, len * 0.09) * ((k & 1) ? -1.0 : 1.0);
+        for (int j = 1; j <= steps; j++) {
+            const double t = (double)j / steps;
+            const double offset = amp * sin(pi * t) * sin(2.0 * pi * waves * t);
+            const double px = ax + vx * t - vy / len * offset;
+            const double py = ay + vy * t + vx / len * offset;
+            points.push_back((int)floor(px + 0.5));
+            points.push_back((int)floor(py + 0.5));
+        }
+    }
+    // Two Chaikin passes remove the remaining angular canal-like corners.
+    for (int pass = 0; pass < 2; pass++) {
+        std::vector<int> smooth;
+        smooth.push_back(points[0]); smooth.push_back(points[1]);
+        for (size_t k = 0; k + 3 < points.size(); k += 2) {
+            const double ax = points[k], ay = points[k + 1];
+            const double bx = points[k + 2], by = points[k + 3];
+            smooth.push_back((int)floor(0.75 * ax + 0.25 * bx + 0.5));
+            smooth.push_back((int)floor(0.75 * ay + 0.25 * by + 0.5));
+            smooth.push_back((int)floor(0.25 * ax + 0.75 * bx + 0.5));
+            smooth.push_back((int)floor(0.25 * ay + 0.75 * by + 0.5));
+        }
+        const size_t n = points.size();
+        smooth.push_back(points[n - 2]); smooth.push_back(points[n - 1]);
+        points.swap(smooth);
+    }
+    out.swap(points);
+}
+static std::vector<int> RIVER_MAIN_CURVE, RIVER_DELTA_LEFT_CURVE;
+static std::vector<int> RIVER_DELTA_MID_CURVE, RIVER_DELTA_RIGHT_CURVE;
+static void build_river_paths() {
+    river_curve(RIVER_MAIN, sizeof(RIVER_MAIN) / (2 * sizeof(int)), 34.0, RIVER_MAIN_CURVE);
+    river_curve(RIVER_DELTA_LEFT, 4, 18.0, RIVER_DELTA_LEFT_CURVE);
+    river_curve(RIVER_DELTA_MID, 4, 18.0, RIVER_DELTA_MID_CURVE);
+    river_curve(RIVER_DELTA_RIGHT, 4, 18.0, RIVER_DELTA_RIGHT_CURVE);
+}
+
 //-------------------------- terrain generation -----------------------------
 static void generate(unsigned int sd) {
     set_seed(sd);
     noiseinit();
+    build_river_paths();
     const int N = VSID * VSID;
     H = (int *)malloc(sizeof(int) * N);
     TOP = (unsigned *)malloc(sizeof(unsigned) * N);
@@ -215,12 +275,12 @@ static void generate(unsigned int sd) {
             double sea = smoothstep((y - (ycoast - 25.0)) / 70.0);
 
             // A mostly flooded marsh lake with elongated, low earth banks.
-            // The noise threshold leaves roughly a quarter of the core as land.
+            // Higher bank threshold and broader core keep water in the majority.
             double bankWarp = 35.0 * noise3d(x / 180.0, y / 180.0, 23.1, 255);
             double bankN = fbm((x + bankWarp) / 150.0, y / 85.0, 21.3, 4)
                          + 0.25 * noise3d(x / 32.0, y / 32.0, 22.4, 255);
-            double banks = smoothstep((bankN - 0.08) / 0.16);
-            double marshCore = smoothstep((wMarsh - 0.20) / 0.50);
+            double banks = smoothstep((bankN - 0.20) / 0.14);
+            double marshCore = smoothstep((wMarsh - 0.10) / 0.40);
             double marshWater = (1.0 - banks) * marshCore;
             double edgeX = smoothstep(x / 180.0) * smoothstep((VSID - 1 - x) / 180.0);
             double edgeY = smoothstep(y / 180.0) * smoothstep((VSID - 1 - y) / 180.0);
@@ -229,10 +289,10 @@ static void generate(unsigned int sd) {
             // River and delta channels, all forced to the same lowest water z.
             const double riverWidth = 12.0 + 3.0 * noise3d(x / 90.0, y / 90.0, 51.2, 255);
             const double deltaWidth = 8.0 + 2.0 * noise3d(x / 65.0, y / 65.0, 52.7, 255);
-            const double riverD = sqrt(polyline_dist2(x, y, RIVER_MAIN, sizeof(RIVER_MAIN) / (2 * sizeof(int))));
-            double deltaD = sqrt(polyline_dist2(x, y, RIVER_DELTA_LEFT, 4));
-            deltaD = std::min(deltaD, sqrt(polyline_dist2(x, y, RIVER_DELTA_MID, 4)));
-            deltaD = std::min(deltaD, sqrt(polyline_dist2(x, y, RIVER_DELTA_RIGHT, 4)));
+            const double riverD = sqrt(polyline_dist2(x, y, RIVER_MAIN_CURVE));
+            double deltaD = sqrt(polyline_dist2(x, y, RIVER_DELTA_LEFT_CURVE));
+            deltaD = std::min(deltaD, sqrt(polyline_dist2(x, y, RIVER_DELTA_MID_CURVE)));
+            deltaD = std::min(deltaD, sqrt(polyline_dist2(x, y, RIVER_DELTA_RIGHT_CURVE)));
             const double riverMask = 1.0 - smoothstep((riverD - riverWidth) / 5.0);
             const double deltaMask = 1.0 - smoothstep((deltaD - deltaWidth) / 4.0);
 

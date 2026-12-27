@@ -3,8 +3,6 @@
 // Voxlap z grows downwards: tunnels have at least five air blocks and a solid floor.
 
 #define UG_FLOOR 252
-#define UG_GRID 16
-#define UG_GW (VSID / UG_GRID)
 
 struct UgInterval { int z0, z1; };
 struct UgColumn {
@@ -276,17 +274,20 @@ static void ug_build_lab(int hub) {
     const int x = hub % VSID, y = hub / VSID;
     const unsigned c = 0xc9ccc9, experiment = 0xb8d4d4, hangar = 0xb0b4b8;
     ug_room(x, y, 18, 14, 238, UG_FLOOR, c, 2, 1);
-    const int dx[4] = { 1, -1, 0, 0 }, dy[4] = { 0, 0, 1, -1 };
-    for (int d = 0; d < 4; d++) {
-        const int ex = x + dx[d] * 100, ey = y + dy[d] * 100;
+    // Experiment rooms east/west and hangars north/south deliberately leave
+    // all four diagonals free for a conflict-free staircase to the surface.
+    const int dx[2] = { 1, -1 };
+    for (int d = 0; d < 2; d++) {
+        const int ex = x + dx[d] * 110, ey = y;
         ug_line(x, y, ex, ey, UG_FLOOR, c, 2);
         ug_room(ex, ey, 11, 9, 242, UG_FLOOR, experiment, 2, 2);
     }
     // Two large 20-block-high underground hangars with wide access corridors.
-    const int hx[2] = { x + 75, x - 75 }, hy[2] = { y - 65, y + 65 };
+    const int dy[2] = { -1, 1 };
     for (int d = 0; d < 2; d++) {
-        ug_wide_line(x, y, hx[d], hy[d], UG_FLOOR, c, 2, 245, 2);
-        ug_room(hx[d], hy[d], 20, 14, 232, UG_FLOOR, hangar, 2, 3);
+        const int hx = x, hy = y + dy[d] * 120;
+        ug_wide_line(x, y, hx, hy, UG_FLOOR, c, 2, 245, 2);
+        ug_room(hx, hy, 20, 14, 232, UG_FLOOR, hangar, 2, 3);
     }
 }
 static unsigned ug_rng_state = 1;
@@ -311,71 +312,6 @@ static void ug_build_mine(int hub) {
         ug_room(ex, ey, 7 + (int)(ug_rng() % 4), 7 + (int)(ug_rng() % 4),
                 238, UG_FLOOR, c, 3, 4);
     }
-}
-
-static std::vector<int> ug_astar(int start, int goal) {
-    const int N = UG_GW * UG_GW;
-    const int sx = (start % VSID) / UG_GRID, sy = (start / VSID) / UG_GRID;
-    const int gx = (goal % VSID) / UG_GRID, gy = (goal / VSID) / UG_GRID;
-    const int s = sy * UG_GW + sx, g = gy * UG_GW + gx;
-    std::vector<double> dist(N, std::numeric_limits<double>::infinity());
-    std::vector<int> came(N, -1);
-    std::vector<unsigned char> closed(N, 0);
-    typedef std::pair<double, int> QE;
-    std::priority_queue<QE, std::vector<QE>, std::greater<QE> > open;
-    dist[s] = 0.0; open.push(QE(0.0, s));
-    const int dx[8] = { 1, -1, 0, 0, 1, 1, -1, -1 };
-    const int dy[8] = { 0, 0, 1, -1, 1, -1, 1, -1 };
-    while (!open.empty()) {
-        const int cur = open.top().second; open.pop();
-        if (closed[cur]) continue;
-        if (cur == g) break;
-        closed[cur] = 1;
-        const int cx = cur % UG_GW, cy = cur / UG_GW;
-        const int ci = (cy * UG_GRID) * VSID + cx * UG_GRID;
-        for (int d = 0; d < 8; d++) {
-            const int nx = cx + dx[d], ny = cy + dy[d];
-            if (nx < 0 || ny < 0 || nx >= UG_GW || ny >= UG_GW) continue;
-            const int ni = ny * UG_GW + nx;
-            if (closed[ni]) continue;
-            const int fi = (ny * UG_GRID) * VSID + nx * UG_GRID;
-            if (WATER[fi] || H[fi] > 240) continue;
-            const double step = d < 4 ? (double)UG_GRID : UG_GRID * sqrt(2.0);
-            const double nd = dist[cur] + step + abs(H[fi] - H[ci]) * 0.08;
-            if (nd < dist[ni]) {
-                dist[ni] = nd; came[ni] = cur;
-                const double hx = abs(nx - gx) * UG_GRID, hy = abs(ny - gy) * UG_GRID;
-                open.push(QE(nd + hypot(hx, hy) * 0.7, ni));
-            }
-        }
-    }
-    std::vector<int> path;
-    if (came[g] < 0 && s != g) return path;
-    for (int cur = g; cur >= 0; cur = came[cur]) {
-        path.push_back((cur / UG_GW) * UG_GRID * VSID + (cur % UG_GW) * UG_GRID);
-        if (cur == s) break;
-    }
-    std::reverse(path.begin(), path.end());
-    return path;
-}
-static bool ug_connect(int a, int b, const char *name) {
-    std::vector<int> path = ug_astar(a, b);
-    if (path.empty()) {
-        char buf[256]; snprintf(buf, sizeof(buf), "underground connector %s: A* failed", name);
-        UG_REPORT.push_back(buf);
-        return false;
-    }
-    const unsigned c = 0x707078;
-    int px = a % VSID, py = a / VSID;
-    for (size_t k = 0; k < path.size(); k++) {
-        const int x = path[k] % VSID, y = path[k] / VSID;
-        ug_line(px, py, x, y, UG_FLOOR, c, 4);
-        px = x; py = y;
-    }
-    ug_line(px, py, b % VSID, b / VSID, UG_FLOOR, c, 4);
-    char buf[256]; snprintf(buf, sizeof(buf), "underground connector %s: %d grid points", name, (int)path.size());
-    UG_REPORT.push_back(buf);
-    return true;
 }
 
 static bool ug_walk_clearance(int i) {

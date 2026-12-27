@@ -162,8 +162,8 @@ static const int RIVER_DELTA_LEFT[] = { 960, 1810, 850, 1880, 770, 1960, 700, 20
 static const int RIVER_DELTA_MID[] = { 960, 1810, 1000, 1900, 970, 1980, 1024, 2047 };
 static const int RIVER_DELTA_RIGHT[] = { 960, 1810, 1100, 1880, 1180, 1970, 1260, 2047 };
 
-// Add rounded, alternating meanders between the named waypoints. Endpoints
-// stay fixed, so the river still crosses the NW, marsh and delta split exactly.
+// Add rounded, alternating meanders between the named waypoints. The source
+// and delta split stay fixed; smoothing keeps the NW and marsh crossings anchored.
 static void river_curve(const int *raw, int count, double amplitude, std::vector<int>& out) {
     const double pi = 3.14159265358979323846;
     std::vector<int> points;
@@ -174,9 +174,11 @@ static void river_curve(const int *raw, int count, double amplitude, std::vector
         const double vx = bx - ax, vy = by - ay;
         const double len = hypot(vx, vy);
         if (len < 0.001) continue;
-        const int steps = std::max(2, (int)ceil(len / 26.0));
-        const int waves = len > 480.0 ? 3 : (len > 220.0 ? 2 : 1);
-        const double amp = std::min(amplitude, len * 0.09) * ((k & 1) ? -1.0 : 1.0);
+        const int steps = std::max(2, (int)ceil(len / 34.0));
+        const int waves = len > 480.0 ? 2 : 1;
+        const double variation = 0.72 + 0.28 * sin(1.37 * k + 0.4);
+        double amp = std::min(amplitude * variation, len * 0.10) * ((k & 1) ? -1.0 : 1.0);
+        if (len < 150.0) amp *= 0.35; // short links stay calm, not uniformly wavy
         for (int j = 1; j <= steps; j++) {
             const double t = (double)j / steps;
             const double offset = amp * sin(pi * t) * sin(2.0 * pi * waves * t);
@@ -279,8 +281,8 @@ static void generate(unsigned int sd) {
             double bankWarp = 35.0 * noise3d(x / 180.0, y / 180.0, 23.1, 255);
             double bankN = fbm((x + bankWarp) / 150.0, y / 85.0, 21.3, 4)
                          + 0.25 * noise3d(x / 32.0, y / 32.0, 22.4, 255);
-            double banks = smoothstep((bankN - 0.20) / 0.14);
-            double marshCore = smoothstep((wMarsh - 0.10) / 0.40);
+            double banks = smoothstep((bankN - 0.30) / 0.14);
+            double marshCore = smoothstep((wMarsh - 0.08) / 0.38);
             double marshWater = (1.0 - banks) * marshCore;
             double edgeX = smoothstep(x / 180.0) * smoothstep((VSID - 1 - x) / 180.0);
             double edgeY = smoothstep(y / 180.0) * smoothstep((VSID - 1 - y) / 180.0);

@@ -218,7 +218,7 @@ static std::vector<int> road_astar(int start, int goal) {
                 const int waterBiome = ROAD_BASE_BIOME[fi];
                 // Marsh channels are meant to be bridged; avoid only long sea
                 // crossings. The old uniform penalty caused huge coastal detours.
-                if (waterBiome == 4) cost += 90.0;
+                if (waterBiome == 4) cost += 30.0;
                 else if (waterBiome == 6) cost += 900.0;
                 else cost += 220.0;
             }

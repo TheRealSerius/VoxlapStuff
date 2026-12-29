@@ -1,34 +1,82 @@
-mapgen report
+mapgen report - drawn marsh/mountain layout
 seed: 12345
-height z: min=44 max=255
-land height z: min=44 max=254
-water: z=255 (lowest possible), 565617 columns (13.49%)
-water sea: 147833 (3.52%), marsh lake: 336071 (8.01%), river: 72361 (1.73%), delta: 9352 (0.22%)
-marsh core: water 336071/574892 columns (58.46%), banks 3/2/1 blocks high: 7618/153968/46081
-VXL color alpha: 128
-biome plains   : 1015594 columns (24.2%), base land z=179..254
-biome city     : 562618 columns (13.4%), base land z=210..215
-biome military : 463964 columns (11.1%), base land z=129..215
-biome mountains: 644462 columns (15.4%), base land z=44..238
-biome marsh    : 574892 columns (13.7%), base land z=231..254
-biome village  : 513776 columns (12.2%), base land z=212..254
-biome sea      : 147833 columns (3.5%), base land z=256..0
-biome industrial: 271165 columns (6.5%), base land z=135..254
-industrial/marsh surface ratio: 0.472 (target about 0.500)
-north ground altitude above bottom (target >=40): city min/max=40/45 land=534428; military min/max=40/126 land=451048
+height z: min=50 max=255; land z: min=50 max=254; maximum land altitude=205
+marsh water: drawn=816939 columns (19.48%), remaining after roads=816939; type=marsh only, sea/river/delta=0
+mountain: 398705 columns (9.51%); plateau: 100457 columns (2.40%), z=50..50 (target 50..50)
+scattered snow columns at altitude >=200: 35174
+VXL color alpha: 128; baked lighting: none
+biome plains      : 2306938 columns (55.0%), base land z=75..244
+biome mountain    : 298248 columns (7.1%), base land z=50..184
+biome plateau     : 100457 columns (2.4%), base land z=50..50
+biome marsh banks : 671722 columns (16.0%), base land z=239..254
+biome marsh water : 816939 columns (19.5%), base land z=255..255
 heightmap.csv: 4194304 rows (debug only; client reads map.vxl; Calc row limit is 1048576)
-roads: 6/6 routes completed
-route village-city: 1567.8 blocks, 1915 samples, max grade 0.2000
-route city-military: 1117.2 blocks, 1185 samples, max grade 0.2000
-route city-industrial: 907.7 blocks, 1234 samples, max grade 0.2000
-route industrial-village: 750.5 blocks, 894 samples, max grade 0.2000
-route military-mountain-lacets: 2659.1 blocks, 2703 samples, max grade 0.2000
-route coastal-mountain-marsh-industrial: 3825.5 blocks, 4936 samples, max grade 0.2000
-road columns: ground=118677 viaduct/bridge=1251 tunnel=13046 embankment=1400 total=134374
-road works: mountain tunnels=12594 viaducts=0 embankments=645, marsh bridges=1042 embankments=430
-road width: 14.0 blocks; max road altitude all/mountain=90/90; longest land viaduct run=0.0 blocks
-tunnel clearance: 9 blocks minimum; roof/clearance errors=0; mountain centerline=straight grid segments
-road max grade: 0.200000 (limit 0.20), max rise per 5 blocks=1, 5-block window violations=0
-road connectivity: 134374/134374 columns (100.00%)
+roads: 56/56 drawn segments completed; aligned drawn bridges=4/4
+segment 00: 1284.3 blocks, 1362 samples, nodes 2-4
+segment 01: 1087.4 blocks, 1141 samples, nodes 1-10
+segment 02: 804.8 blocks, 850 samples, nodes 0-5
+segment 03: 680.9 blocks, 724 samples, nodes 27-12
+segment 04: 575.0 blocks, 604 samples, nodes 11-26
+segment 05: 563.3 blocks, 597 samples, nodes 38-26
+segment 06: 522.3 blocks, 552 samples, nodes 44-29
+segment 07: 532.1 blocks, 563 samples, nodes 40-37
+segment 08: 485.6 blocks, 510 samples, nodes 31-22
+segment 09: 468.5 blocks, 495 samples, nodes 42-31
+segment 10: 402.4 blocks, 426 samples, nodes 12-7
+segment 11: 397.6 blocks, 423 samples, nodes 12-18
+segment 12: 367.0 blocks, 396 samples, nodes 3-7
+segment 13: 383.1 blocks, 399 samples, nodes 38-37
+segment 14: 385.0 blocks, 405 samples, nodes 3-1
+segment 15: 361.4 blocks, 387 samples, nodes 23-15
+segment 16: 365.4 blocks, 383 samples, nodes 13-8
+segment 17: 340.1 blocks, 360 samples, nodes 32-36
+segment 18: 337.8 blocks, 357 samples, nodes 19-23
+segment 19: 333.1 blocks, 360 samples, nodes 41-42
+segment 20: 332.4 blocks, 350 samples, nodes 42-44
+segment 21: 320.9 blocks, 337 samples, nodes 31-29
+segment 22: 323.2 blocks, 339 samples, nodes 23-29
+segment 23: 289.8 blocks, 310 samples, nodes 7-13
+segment 24: 286.8 blocks, 304 samples, nodes 11-9
+segment 25: 262.3 blocks, 278 samples, nodes 34-37
+segment 26: 247.7 blocks, 265 samples, nodes 13-17
+segment 27: 269.9 blocks, 278 samples, nodes 11-5
+segment 28: 243.1 blocks, 258 samples, nodes 9-6
+segment 29: 239.7 blocks, 258 samples, nodes 30-27
+segment 30: 207.2 blocks, 220 samples, nodes 17-21
+segment 31: 192.2 blocks, 206 samples, nodes 36-41
+segment 32: 193.4 blocks, 209 samples, nodes 26-27
+segment 33: 189.3 blocks, 203 samples, nodes 19-22
+segment 34: 186.9 blocks, 193 samples, nodes 45-44
+segment 35: 179.8 blocks, 188 samples, nodes 20-22
+segment 36: 154.2 blocks, 167 samples, nodes 30-34
+segment 37: 150.3 blocks, 159 samples, nodes 34-33
+segment 38: 134.2 blocks, 140 samples, nodes 25-24
+segment 39: 117.6 blocks, 127 samples, nodes 39-38
+segment 40: 106.2 blocks, 115 samples, nodes 17-18
+segment 41: 102.3 blocks, 111 samples, nodes 32-28
+segment 42: 99.7 blocks, 109 samples, nodes 19-16
+segment 43: 90.7 blocks, 98 samples, nodes 32-31
+segment 44: 94.2 blocks, 98 samples, nodes 41-43
+segment 45: 98.9 blocks, 103 samples, nodes 2-3
+segment 46: 72.1 blocks, 77 samples, nodes 9-12
+segment 47: 61.6 blocks, 68 samples, nodes 36-35
+segment 48: 161.8 blocks, 172 samples, nodes 14-8
+segment 49: 410.1 blocks, 432 samples, nodes 8-1
+segment 50: 201.7 blocks, 222 samples, nodes 30-24
+segment 51: 375.4 blocks, 394 samples, nodes 24-18
+segment 52: 126.4 blocks, 128 samples, nodes 14-16, drawn bridge
+segment 53: 136.2 blocks, 138 samples, nodes 20-21, drawn bridge
+segment 54: 128.3 blocks, 130 samples, nodes 40-43, drawn bridge
+segment 55: 107.4 blocks, 109 samples, nodes 10-15, drawn bridge
+road columns: ground=246233 viaduct/bridge=6421 tunnel=0 embankment=240 total=252894
+road works: mountain tunnels=0 viaducts=0 embankments=0, marsh bridges=6421 embankments=240
+road width: 14.0 blocks; max road altitude all/mountain=205/205; longest land viaduct run=0.0 blocks
+tunnel clearance: 9 blocks minimum; roof/clearance errors=0
+road max grade: 0.125000 (limit 0.125), max rise per 8 blocks=1, 8-block pair violations=0
+shared node constraint errors=0; graded profile fallbacks=7
+drawn bridge maximum deck z over water=253 (require <=253)
+flat road pads: full 25x25-core columns=400052, transition columns=392249; junction radius=20 blocks
+plateau flatness errors (target z=50)=0
+road connectivity: 252894/252894 columns (100.00%)
 undergrounds: disabled, replacement assets pending from Simon
-total time: 10.7s
+total time: 4.1s

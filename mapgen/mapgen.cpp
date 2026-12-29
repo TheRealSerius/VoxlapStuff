@@ -8,6 +8,7 @@
 // Coastal/inland rise and road grade are limited to 1 block per 8 blocks.
 // Roadside 25x25 flat pads widen at junctions. South/north grass gradient,
 // slope-based gray rock and scattered snow at altitude >=200; no baked lighting.
+// Road centers are 3 blocks wider and recessed; brown roadsides fade at 30..35 blocks.
 // Procedural undergrounds are disabled pending Simon's replacement assets.
 // VXL + PNG + debug CSV + report output. KVX model placement comes later.
 //
@@ -247,12 +248,20 @@ static void generate(unsigned int sd) {
             else if (DIST_WATER[i] < 100.0F) BIOME[i] = BIOME_MARSH;
             else BIOME[i] = BIOME_PLAINS;
 
-            // South yellow-green to north dark green. No baked sun/shadow term.
+            // Strong south/north identity plus multi-scale grass patches. All
+            // variation comes from color noise, never from baked sun/shadow light.
             const double latitude = (double)y / (VSID - 1);
-            Col c = mixc(col3(126, 148, 60), col3(45, 88, 50), latitude);
-            const double tint = fbm(x / 95.0, y / 95.0, 21.3, 3) * 7.0
-                              + noise3d(x / 17.0, y / 17.0, 22.4, 255) * 2.5;
-            c.r += tint * 0.75; c.g += tint; c.b += tint * 0.30;
+            const double patch = clampd(0.5
+                + fbm(x / 155.0, y / 155.0, 21.3, 4) * 1.7
+                + noise3d(x / 41.0, y / 41.0, 20.2, 255) * 0.30, 0.0, 1.0);
+            const Col south = mixc(col3(148, 166, 66), col3(108, 138, 48), patch);
+            const Col north = mixc(col3(42, 84, 47), col3(22, 58, 35), patch);
+            // Voxlap north is -y (image top), so y=0 is dark north and
+            // y=VSID-1 is yellow-green south.
+            Col c = mixc(north, south, latitude);
+            const double tint = fbm(x / 61.0, y / 61.0, 22.4, 3) * 5.0
+                              + noise3d(x / 13.0, y / 13.0, 23.8, 255) * 3.0;
+            c.r += tint * 0.55; c.g += tint * 0.85; c.b += tint * 0.25;
             if (BIOME[i] == BIOME_MARSH)
                 c = mixc(c, col3(43 + tint * 0.3, 66 + tint * 0.4, 38), 0.42);
             if (mountain && !water)

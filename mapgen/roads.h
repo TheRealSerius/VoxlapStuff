@@ -2,6 +2,7 @@
 // Drawn road graph for mapgen.cpp. Included after the PNG writer and before
 // the VXL writer. Layout polylines come from layout.h; shared node heights,
 // 1/8 profiles, 25x25 flat pads and four aligned marsh bridges are enforced here.
+// Dark centers are wider/recessed; brown roadsides blend back to local grass at 35.
 
 #include <queue>
 #include <limits>
@@ -9,6 +10,10 @@
 
 #define ROAD_GRADE_LIMIT 0.125           // 1 block of rise per 8 blocks maximum
 #define ROAD_RADIUS 7.0                 // 14-block total road width
+#define ROAD_DARK_RADIUS 6.2            // old 4.7 + 1.5: dark width +3 blocks total
+#define ROAD_CENTER_DROP 1              // dark driving surface below the light border
+#define ROAD_BRIDGE_CENTER_Z (Z_WATER - 6)                 // driving surface: 6 above water
+#define ROAD_BRIDGE_PROFILE_Z (ROAD_BRIDGE_CENTER_Z - ROAD_CENTER_DROP) // light border
 #define ROAD_TUNNEL_CLEARANCE 9         // minimum free height above the road
 
 static unsigned char *ROAD = NULL;       // 0 none, 1 ground, 2 viaduct, 3 tunnel, 4 embankment
@@ -55,6 +60,9 @@ static inline unsigned road_rgb(int r, int g, int b) {
     return ((unsigned)road_iclamp(r, 0, 255) << 16) |
            ((unsigned)road_iclamp(g, 0, 255) << 8) |
            (unsigned)road_iclamp(b, 0, 255);
+}
+static inline unsigned road_color(Col c) {
+    return road_rgb((int)c.r, (int)c.g, (int)c.b);
 }
 static void road_write_color(FILE *f, unsigned c) {
     fputc(c & 255, f);
@@ -181,6 +189,9 @@ static int ROAD_PAD_FULL = 0, ROAD_PAD_BLEND = 0;
 static int ROAD_DRAWN_BRIDGES_OK = 0;
 static int ROAD_PROFILE_FALLBACKS = 0;
 static int ROAD_BRIDGE_MAX_Z = 0;
+static int ROAD_BRIDGE_CENTER_MIN_Z = 256, ROAD_BRIDGE_CENTER_MAX_Z = 0;
+static int ROAD_RECESS_ERRORS = 0;
+static int ROAD_COLOR_FULL = 0, ROAD_COLOR_BLEND = 0;
 
 static double road_sample_height(double x, double y) {
     x = clampd(x, 0.0, VSID - 1.001);
@@ -257,15 +268,25 @@ static std::vector<RoadPoint> road_resample(const LayoutEdge &edge) {
     return r;
 }
 
+static bool road_node_fixed(const RoadGraphNode &n) {
+    return n.fixedPlateau || n.bridgeEnd;
+}
+
+static double road_node_fixed_z(const RoadGraphNode &n) {
+    return n.fixedPlateau ? 50.0 : (double)ROAD_BRIDGE_PROFILE_Z;
+}
+
 static void roads_constrain_nodes() {
     // Shared node heights are projected onto every edge's 1/8 length budget.
-    // Plateau nodes stay at z=50 so the summit remains exactly flat.
+    // Drawn bridge approaches are fixed at the requested height, not merely capped.
     for (int iteration = 0; iteration < 800; iteration++) {
         for (size_t i = 0; i < ROAD_NODES.size(); i++) {
             RoadGraphNode &n = ROAD_NODES[i];
-            if (!n.fixedPlateau) n.z = n.z * 0.998 + n.originalZ * 0.002;
-            n.z = clampd(n.z, 45.0, Z_LAND_MAX);
-            if (n.bridgeEnd && !n.fixedPlateau) n.z = std::min(n.z, 253.0);
+            if (road_node_fixed(n)) n.z = road_node_fixed_z(n);
+            else {
+                n.z = n.z * 0.998 + n.originalZ * 0.002;
+                n.z = clampd(n.z, 45.0, Z_LAND_MAX);
+            }
         }
         for (size_t k = 0; k < ROAD_EDGES.size(); k++) {
             RoadGraphEdge &e = ROAD_EDGES[k];
@@ -275,24 +296,26 @@ static void roads_constrain_nodes() {
             const double excess = fabs(diff) - budget;
             if (excess <= 0.0) continue;
             const double direction = diff > 0.0 ? 1.0 : -1.0;
-            if (a.fixedPlateau && b.fixedPlateau) continue;
-            if (a.fixedPlateau) b.z -= direction * excess;
-            else if (b.fixedPlateau) a.z += direction * excess;
+            const bool aFixed = road_node_fixed(a), bFixed = road_node_fixed(b);
+            if (aFixed && bFixed) continue;
+            if (aFixed) b.z -= direction * excess;
+            else if (bFixed) a.z += direction * excess;
             else {
                 a.z += direction * excess * 0.5;
                 b.z -= direction * excess * 0.5;
             }
+            if (!aFixed) a.z = clampd(a.z, 45.0, Z_LAND_MAX);
+            if (!bFixed) b.z = clampd(b.z, 45.0, Z_LAND_MAX);
         }
     }
     for (size_t i = 0; i < ROAD_NODES.size(); i++) {
         RoadGraphNode &n = ROAD_NODES[i];
-        n.z = clampd(n.z, 45.0, Z_LAND_MAX);
-        if (n.bridgeEnd && !n.fixedPlateau) n.z = std::min(n.z, 253.0);
+        if (road_node_fixed(n)) n.z = road_node_fixed_z(n);
+        else n.z = clampd(n.z, 45.0, Z_LAND_MAX);
         n.iz = road_iclamp((int)floor(n.z + 0.5), 45, Z_LAND_MAX);
         n.z = n.iz;
     }
-    // Remove any one-block rounding conflict at shared nodes. Fixed plateau
-    // nodes, if added later, remain anchored.
+    // Remove any one-block rounding conflict at shared nodes.
     for (int iteration = 0; iteration < 300; iteration++) {
         bool changed = false;
         for (size_t k = 0; k < ROAD_EDGES.size(); k++) {
@@ -303,17 +326,16 @@ static void roads_constrain_nodes() {
             const int excess = abs(diff) - budget;
             if (excess <= 0) continue;
             const int direction = diff > 0 ? 1 : -1;
-            if (a.fixedPlateau && b.fixedPlateau) continue;
-            if (a.fixedPlateau) b.iz -= direction * excess;
-            else if (b.fixedPlateau) a.iz += direction * excess;
+            const bool aFixed = road_node_fixed(a), bFixed = road_node_fixed(b);
+            if (aFixed && bFixed) continue;
+            if (aFixed) b.iz -= direction * excess;
+            else if (bFixed) a.iz += direction * excess;
             else {
                 a.iz += direction * ((excess + 1) / 2);
                 b.iz -= direction * (excess / 2);
             }
-            a.iz = road_iclamp(a.iz, 45, Z_LAND_MAX);
-            b.iz = road_iclamp(b.iz, 45, Z_LAND_MAX);
-            if (a.bridgeEnd && !a.fixedPlateau) a.iz = std::min(a.iz, 253);
-            if (b.bridgeEnd && !b.fixedPlateau) b.iz = std::min(b.iz, 253);
+            if (!aFixed) a.iz = road_iclamp(a.iz, 45, Z_LAND_MAX);
+            if (!bFixed) b.iz = road_iclamp(b.iz, 45, Z_LAND_MAX);
             a.z = a.iz; b.z = b.iz; changed = true;
         }
         if (!changed) break;
@@ -374,7 +396,7 @@ static void roads_profile_edge(RoadGraphEdge &e, const LayoutEdge &src) {
         const int px = road_iclamp((int)floor(r[i].x + 0.5), 0, VSID - 1);
         const int py = road_iclamp((int)floor(r[i].y + 0.5), 0, VSID - 1);
         if (src.bridge && ROAD_BASE_WATER[py * VSID + px])
-            desired[i] = std::min(desired[i], 252.0);
+            desired[i] = (double)ROAD_BRIDGE_PROFILE_Z;
         if (road_plateau_at(r[i])) r[i].z = 50.0;
     }
     desired.front() = a.z; desired.back() = b.z;
@@ -422,12 +444,13 @@ static void roads_profile_edge(RoadGraphEdge &e, const LayoutEdge &src) {
         if (!changed) break;
     }
 
-    // Low drawn bridges must remain below the z=255 marsh surface.
+    // The light border is at z=248; the recessed driving surface will be z=249,
+    // exactly six blocks above the z=255 marsh surface.
     for (size_t i = 0; i < r.size(); i++) {
         const int x = road_iclamp((int)floor(r[i].x + 0.5), 0, VSID - 1);
         const int y = road_iclamp((int)floor(r[i].y + 0.5), 0, VSID - 1);
         if (src.bridge && ROAD_BASE_WATER[y * VSID + x])
-            r[i].iz = std::min(r[i].iz, 253);
+            r[i].iz = ROAD_BRIDGE_PROFILE_Z;
     }
     int routeMaxDelta = 0;
     int routeViolations = road_profile_violations(r, &routeMaxDelta);
@@ -446,7 +469,7 @@ static void roads_profile_edge(RoadGraphEdge &e, const LayoutEdge &src) {
                 const int x = road_iclamp((int)floor(r[i].x + 0.5), 0, VSID - 1);
                 const int y = road_iclamp((int)floor(r[i].y + 0.5), 0, VSID - 1);
                 if (road_plateau_at(r[i])) r[i].iz = 50;
-                if (src.bridge && ROAD_BASE_WATER[y * VSID + x]) r[i].iz = std::min(r[i].iz, 253);
+                if (src.bridge && ROAD_BASE_WATER[y * VSID + x]) r[i].iz = ROAD_BRIDGE_PROFILE_Z;
             }
             r.front().iz = a.iz; r.back().iz = b.iz;
             int candidateMax = 0;
@@ -475,27 +498,34 @@ static void roads_apply_pads() {
     const int N = VSID * VSID;
     float *distance = (float *)malloc(sizeof(float) * N);
     float *inner = (float *)malloc(sizeof(float) * N);
+    float *colorDistance = (float *)malloc(sizeof(float) * N);
     int *padZ = (int *)malloc(sizeof(int) * N);
     unsigned char *priority = (unsigned char *)malloc(N);
-    if (!distance || !inner || !padZ || !priority) { fprintf(stderr, "roads pads: out of memory\n"); exit(1); }
+    if (!distance || !inner || !colorDistance || !padZ || !priority) {
+        fprintf(stderr, "roads pads: out of memory\n"); exit(1);
+    }
     for (int i = 0; i < N; i++) {
-        distance[i] = 1e30F; inner[i] = 12.0F; padZ[i] = 0; priority[i] = 255;
+        distance[i] = colorDistance[i] = 1e30F;
+        inner[i] = 12.0F; padZ[i] = 0; priority[i] = 255;
     }
 
-    // Ordinary 25x25 cores follow their local road profile.
+    // Ordinary 25x25 cores follow their local road profile. A separate distance
+    // field reaches 35 blocks for the brown roadside and its 30..35 blend.
     for (size_t k = 0; k < ROAD_EDGES.size(); k++) {
         const std::vector<RoadPoint> &pts = ROAD_EDGES[k].pts;
         for (size_t n = 0; n < pts.size(); n++) {
             const int cx = (int)floor(pts[n].x + 0.5), cy = (int)floor(pts[n].y + 0.5);
-            const double radius = 12.0, outer = radius + 12.0;
-            for (int dy = -(int)outer; dy <= (int)outer; dy++) {
-                for (int dx = -(int)outer; dx <= (int)outer; dx++) {
+            const double radius = 12.0, outer = radius + 12.0, colorOuter = 35.0;
+            for (int dy = -(int)colorOuter; dy <= (int)colorOuter; dy++) {
+                for (int dx = -(int)colorOuter; dx <= (int)colorOuter; dx++) {
                     const int x = cx + dx, y = cy + dy;
                     if (x < 1 || y < 1 || x >= VSID - 1 || y >= VSID - 1) continue;
                     const int i = y * VSID + x;
-                    if (ROAD_BASE_WATER[i] || LAYOUT_PLATEAU[i] || priority[i] == 0) continue;
                     const double d = hypot((double)dx, (double)dy);
-                    if (d > outer || d >= distance[i]) continue;
+                    if (d > colorOuter) continue;
+                    if (d < colorDistance[i]) colorDistance[i] = (float)d;
+                    if (d > outer || ROAD_BASE_WATER[i] || LAYOUT_PLATEAU[i] || priority[i] == 0) continue;
+                    if (d >= distance[i]) continue;
                     distance[i] = (float)d; inner[i] = (float)radius;
                     padZ[i] = pts[n].iz; priority[i] = 1;
                 }
@@ -508,15 +538,17 @@ static void roads_apply_pads() {
         if (ROAD_NODES[n].degree < 3) continue;
         const int cx = (int)floor(ROAD_NODES[n].x + 0.5);
         const int cy = (int)floor(ROAD_NODES[n].y + 0.5);
-        const double radius = 20.0, outer = radius + 12.0;
-        for (int dy = -(int)outer; dy <= (int)outer; dy++) {
-            for (int dx = -(int)outer; dx <= (int)outer; dx++) {
+        const double radius = 20.0, outer = radius + 12.0, colorOuter = 35.0;
+        for (int dy = -(int)colorOuter; dy <= (int)colorOuter; dy++) {
+            for (int dx = -(int)colorOuter; dx <= (int)colorOuter; dx++) {
                 const int x = cx + dx, y = cy + dy;
                 if (x < 1 || y < 1 || x >= VSID - 1 || y >= VSID - 1) continue;
                 const int i = y * VSID + x;
-                if (ROAD_BASE_WATER[i] || LAYOUT_PLATEAU[i]) continue;
                 const double d = hypot((double)dx, (double)dy);
-                if (d > outer || (priority[i] == 0 && d >= distance[i])) continue;
+                if (d > colorOuter) continue;
+                if (d < colorDistance[i]) colorDistance[i] = (float)d;
+                if (d > outer || ROAD_BASE_WATER[i] || LAYOUT_PLATEAU[i]) continue;
+                if (priority[i] == 0 && d >= distance[i]) continue;
                 distance[i] = (float)d; inner[i] = (float)radius;
                 padZ[i] = ROAD_NODES[n].iz; priority[i] = 0;
             }
@@ -531,15 +563,35 @@ static void roads_apply_pads() {
         H[i] = road_iclamp((int)floor(old * (1.0 - w) + padZ[i] * w + 0.5), 45, Z_LAND_MAX);
         if (w >= 0.999) ROAD_PAD_FULL++; else ROAD_PAD_BLEND++;
     }
-    // The yellow summit is never reshaped by a road or a pad. Recolor from the
-    // original unlit palette so this second pass is idempotent, especially water.
+    // The yellow summit is never reshaped by a road or a pad.
     for (int i = 0; i < N; i++) {
         if (LAYOUT_PLATEAU[i] && !ROAD_BASE_WATER[i]) H[i] = 50;
         ROAD_BASE_H[i] = H[i];
     }
+
+    // Brown, locally varied soil within 30 blocks of the centerline, then a
+    // smooth five-block gradient back to the exact local grass color at 35.
+    // Water keeps its validated marsh palette. Rock/snow are applied afterwards.
+    ROAD_COLOR_FULL = ROAD_COLOR_BLEND = 0;
+    for (int i = 0; i < N; i++) {
+        const double d = colorDistance[i];
+        if (ROAD_BASE_WATER[i] || d > 35.0) continue;
+        const int x = i % VSID, y = i / VSID;
+        const unsigned packed = BASE_TOP[i];
+        const Col local = col3((packed >> 16) & 255, (packed >> 8) & 255, packed & 255);
+        const double brownTint = fbm(x / 27.0, y / 27.0, 71.3, 3) * 18.0
+                               + noise3d(x / 7.0, y / 7.0, 72.4, 255) * 5.0;
+        const Col brown = col3(118.0 + brownTint,
+                               84.0 + brownTint * 0.62,
+                               54.0 + brownTint * 0.28);
+        const double blend = d <= 30.0 ? 0.0 : smoothstep((d - 30.0) / 5.0);
+        const double weight = 0.82 * (1.0 - blend);
+        BASE_TOP[i] = road_color(mixc(local, brown, weight));
+        if (d <= 30.0) ROAD_COLOR_FULL++; else ROAD_COLOR_BLEND++;
+    }
     color_surface();
     for (int i = 0; i < N; i++) ROAD_BASE_TOP[i] = TOP[i];
-    free(distance); free(inner); free(padZ); free(priority);
+    free(distance); free(inner); free(colorDistance); free(padZ); free(priority);
 }
 
 static void roads_stamp(const std::vector<RoadPoint> &pts, bool drawnBridge) {
@@ -564,33 +616,42 @@ static void roads_stamp(const std::vector<RoadPoint> &pts, bool drawnBridge) {
                 else if (fill > 20) kind = 4;
                 else if (cut >= ROAD_TUNNEL_CLEARANCE + 1) kind = 3;
 
+                const bool darkCenter = d <= ROAD_DARK_RADIUS;
+                const int drop = darkCenter && !LAYOUT_PLATEAU[i] ? ROAD_CENTER_DROP : 0;
+                const int surfaceZ = road_iclamp(rz + drop, 45, Z_LAND_MAX);
+                if (drop && surfaceZ != rz + ROAD_CENTER_DROP) ROAD_RECESS_ERRORS++;
+
                 ROAD_D[i] = (float)d;
-                ROAD_Z[i] = rz;
+                ROAD_Z[i] = surfaceZ; // actual driving/border surface, used by clearance tests
                 ROAD[i] = (unsigned char)kind;
                 road_clear_overlay(i);
                 H[i] = ground;
                 TOP[i] = ROAD_BASE_TOP[i];
                 WATER[i] = ROAD_BASE_WATER[i];
                 BIOME[i] = ROAD_BASE_BIOME[i];
-                const unsigned asphalt = d <= 4.70 ? road_rgb(65, 65, 71) : road_rgb(110, 105, 88);
+                const unsigned asphalt = darkCenter ? road_rgb(65, 65, 71) : road_rgb(110, 105, 88);
                 if (kind == 1 || kind == 4) {
-                    H[i] = rz;
+                    H[i] = surfaceZ;
                     TOP[i] = asphalt;
                     if (ROAD_BASE_WATER[i]) { WATER[i] = 0; BIOME[i] = BIOME_PLAINS; }
                 } else if (kind == 2) {
                     RoadOverlay &ov = road_overlay_for(i);
-                    ov.roadZ = rz; ov.roadColor = asphalt; ov.groundColor = ROAD_BASE_TOP[i];
-                    RoadInterval deck = { rz, rz + 1, road_rgb(105, 105, 100) };
+                    ov.roadZ = surfaceZ; ov.roadColor = asphalt; ov.groundColor = ROAD_BASE_TOP[i];
+                    RoadInterval deck = { surfaceZ, surfaceZ + 1, road_rgb(105, 105, 100) };
                     ov.add.push_back(deck);
-                    if (d < 1.3 && ((int)floor(pts[k].s) % 18 == 0) && ground >= rz + 2) {
-                        RoadInterval pillar = { rz + 2, std::min(ground, MAXZ - 1), road_rgb(119, 114, 105) };
+                    if (d < 1.3 && ((int)floor(pts[k].s) % 18 == 0) && ground >= surfaceZ + 2) {
+                        RoadInterval pillar = { surfaceZ + 2, std::min(ground, MAXZ - 1), road_rgb(119, 114, 105) };
                         ov.add.push_back(pillar);
                     }
                     TOP[i] = asphalt;
+                    if (drawnBridge && ROAD_BASE_WATER[i] && darkCenter) {
+                        ROAD_BRIDGE_CENTER_MIN_Z = std::min(ROAD_BRIDGE_CENTER_MIN_Z, surfaceZ);
+                        ROAD_BRIDGE_CENTER_MAX_Z = std::max(ROAD_BRIDGE_CENTER_MAX_Z, surfaceZ);
+                    }
                 } else {
                     RoadOverlay &ov = road_overlay_for(i);
-                    ov.roadZ = rz; ov.roadColor = asphalt; ov.groundColor = ROAD_BASE_TOP[i];
-                    RoadInterval air = { rz - ROAD_TUNNEL_CLEARANCE, rz - 1, 0 };
+                    ov.roadZ = surfaceZ; ov.roadColor = asphalt; ov.groundColor = ROAD_BASE_TOP[i];
+                    RoadInterval air = { surfaceZ - ROAD_TUNNEL_CLEARANCE, surfaceZ - 1, 0 };
                     ov.cut.push_back(air);
                     TOP[i] = ROAD_BASE_TOP[i];
                 }
@@ -704,8 +765,10 @@ static void roads_generate() {
         RoadGraphEdge e;
         e.a = src.a; e.b = src.b; e.bridge = src.bridge != 0;
         if (e.bridge) {
-            ROAD_NODES[e.a].bridgeEnd = true;
-            ROAD_NODES[e.b].bridgeEnd = true;
+            RoadGraphNode &a = ROAD_NODES[e.a], &b = ROAD_NODES[e.b];
+            a.bridgeEnd = b.bridgeEnd = true;
+            a.z = a.originalZ = b.z = b.originalZ = (double)ROAD_BRIDGE_PROFILE_Z;
+            a.iz = b.iz = ROAD_BRIDGE_PROFILE_Z;
         }
         e.pts = road_resample(src);
         e.length = road_path_length(e.pts);
@@ -785,16 +848,25 @@ static void roads_report(FILE *f) {
     fprintf(f, "road works: mountain tunnels=%d viaducts=%d embankments=%d, marsh bridges=%d embankments=%d\n",
             ROAD_MOUNTAIN_TUNNELS, ROAD_MOUNTAIN_VIADUCTS, ROAD_MOUNTAIN_EMBANKMENTS,
             ROAD_MARSH_BRIDGES, ROAD_MARSH_EMBANKMENTS);
-    fprintf(f, "road width: %.1f blocks; max road altitude all/mountain=%d/%d; longest land viaduct run=%.1f blocks\n",
-            2.0 * ROAD_RADIUS, ROAD_MAX_ALT, ROAD_MOUNTAIN_MAX_ALT, ROAD_MAX_VIADUCT_RUN);
+    fprintf(f, "road width: %.1f blocks total; dark center %.1f (+3.0), light border outside it\n",
+            2.0 * ROAD_RADIUS, 2.0 * ROAD_DARK_RADIUS);
+    fprintf(f, "road center recess=%d block; recess errors=%d (plateau remains flat)\n",
+            ROAD_CENTER_DROP, ROAD_RECESS_ERRORS);
+    fprintf(f, "roadside color distance from centerline: brown through 30, local-grass gradient 30..35; full/blend columns=%d/%d\n",
+            ROAD_COLOR_FULL, ROAD_COLOR_BLEND);
+    fprintf(f, "max road altitude all/mountain=%d/%d; longest land viaduct run=%.1f blocks\n",
+            ROAD_MAX_ALT, ROAD_MOUNTAIN_MAX_ALT, ROAD_MAX_VIADUCT_RUN);
     fprintf(f, "tunnel clearance: %d blocks minimum; roof/clearance errors=%d\n",
             ROAD_TUNNEL_CLEARANCE, ROAD_TUNNEL_CLEARANCE_ERRORS);
     fprintf(f, "road max grade: %.6f (limit %.3f), max rise per 8 blocks=%d, 8-block pair violations=%d\n",
             ROAD_MAX_GRADE, ROAD_GRADE_LIMIT, ROAD_MAX_DELTA8, ROAD_GRADE_VIOLATIONS);
     fprintf(f, "shared node constraint errors=%d; graded profile fallbacks=%d\n",
             ROAD_NODE_CONSTRAINT_ERRORS, ROAD_PROFILE_FALLBACKS);
-    fprintf(f, "drawn bridge maximum deck z over water=%d (require <=253)\n", ROAD_BRIDGE_MAX_Z);
-    fprintf(f, "flat road pads: full 25x25-core columns=%d, transition columns=%d; junction radius=20 blocks\n",
+    fprintf(f, "drawn bridge driving surface z min/max over water=%d/%d (target %d: exactly 6 blocks above water)\n",
+            ROAD_BRIDGE_CENTER_MIN_Z, ROAD_BRIDGE_CENTER_MAX_Z, ROAD_BRIDGE_CENTER_Z);
+    fprintf(f, "drawn bridge light-border profile maximum z=%d (target %d: one block above driving surface)\n",
+            ROAD_BRIDGE_MAX_Z, ROAD_BRIDGE_PROFILE_Z);
+    fprintf(f, "flat road pads (border/profile level): full 25x25-core columns=%d, transition columns=%d; junction radius=20 blocks\n",
             ROAD_PAD_FULL, ROAD_PAD_BLEND);
     fprintf(f, "plateau flatness errors (target z=50)=%d\n", ROAD_PLATEAU_ERRORS);
     fprintf(f, "road connectivity: %d/%d columns (%.2f%%)\n", ROAD_CONNECTED, ROAD_TOTAL,

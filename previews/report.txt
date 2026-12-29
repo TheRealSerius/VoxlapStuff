@@ -72,7 +72,7 @@ road columns: ground=246196 viaduct/bridge=6421 tunnel=0 embankment=277 total=25
 road works: mountain tunnels=0 viaducts=0 embankments=0, marsh bridges=6421 embankments=277
 road width: 14.0 blocks total; dark center 12.4 (+3.0), light border outside it
 road center recess=1 block; recess errors=0 (plateau remains flat)
-roadside color distance from centerline: brown through 30, local-grass gradient 30..35; full/blend columns=986212/150993
+roadside color: full brown 5 blocks beyond road edge, then 30-block gradient; centerline distances 12..42; full/blend columns=411280/925295
 max road altitude all/mountain=204/204; longest land viaduct run=0.0 blocks
 tunnel clearance: 9 blocks minimum; roof/clearance errors=0
 road max grade: 0.125000 (limit 0.125), max rise per 8 blocks=1, 8-block pair violations=0
@@ -83,4 +83,4 @@ flat road pads (border/profile level): full 25x25-core columns=400052, transitio
 plateau flatness errors (target z=50)=0
 road connectivity: 252894/252894 columns (100.00%)
 undergrounds: disabled, replacement assets pending from Simon
-total time: 5.3s
+total time: 6.3s

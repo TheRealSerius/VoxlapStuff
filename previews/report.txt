@@ -68,15 +68,19 @@ segment 52: 126.4 blocks, 128 samples, nodes 14-16, drawn bridge
 segment 53: 136.2 blocks, 138 samples, nodes 20-21, drawn bridge
 segment 54: 128.3 blocks, 130 samples, nodes 40-43, drawn bridge
 segment 55: 107.4 blocks, 109 samples, nodes 10-15, drawn bridge
-road columns: ground=246233 viaduct/bridge=6421 tunnel=0 embankment=240 total=252894
-road works: mountain tunnels=0 viaducts=0 embankments=0, marsh bridges=6421 embankments=240
-road width: 14.0 blocks; max road altitude all/mountain=205/205; longest land viaduct run=0.0 blocks
+road columns: ground=246196 viaduct/bridge=6421 tunnel=0 embankment=277 total=252894
+road works: mountain tunnels=0 viaducts=0 embankments=0, marsh bridges=6421 embankments=277
+road width: 14.0 blocks total; dark center 12.4 (+3.0), light border outside it
+road center recess=1 block; recess errors=0 (plateau remains flat)
+roadside color distance from centerline: brown through 30, local-grass gradient 30..35; full/blend columns=986212/150993
+max road altitude all/mountain=204/204; longest land viaduct run=0.0 blocks
 tunnel clearance: 9 blocks minimum; roof/clearance errors=0
 road max grade: 0.125000 (limit 0.125), max rise per 8 blocks=1, 8-block pair violations=0
-shared node constraint errors=0; graded profile fallbacks=7
-drawn bridge maximum deck z over water=253 (require <=253)
-flat road pads: full 25x25-core columns=400052, transition columns=392249; junction radius=20 blocks
+shared node constraint errors=0; graded profile fallbacks=12
+drawn bridge driving surface z min/max over water=249/250 (target 249: exactly 6 blocks above water)
+drawn bridge light-border profile maximum z=248 (target 248: one block above driving surface)
+flat road pads (border/profile level): full 25x25-core columns=400052, transition columns=392249; junction radius=20 blocks
 plateau flatness errors (target z=50)=0
 road connectivity: 252894/252894 columns (100.00%)
 undergrounds: disabled, replacement assets pending from Simon
-total time: 4.1s
+total time: 5.3s

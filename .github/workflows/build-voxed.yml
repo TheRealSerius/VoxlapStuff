@@ -52,6 +52,15 @@ jobs:
           if errorlevel 1 exit /b 1
           echo BUILD OK>> "%LOG%"
 
+      - name: Compile ngmap.exe (64-bit, saves maps as .ngmap)
+        shell: cmd
+        run: |
+          set LOG=%GITHUB_WORKSPACE%\build.log
+          call "%VCINSTALLDIR%\Auxiliary\Build\vcvarsall.bat" x64 >> "%LOG%" 2>&1
+          if errorlevel 1 exit /b 1
+          cl /O2 /EHsc /MT /DNGMAP_NO_ZLIB /Itools\ngmap /Fe:ngmap.exe tools\ngmap\ngmap_cli.c tools\ngmap\ngmap\ngmap.cpp tools\ngmap\ngmap\vxl.cpp tools\ngmap\ngmap\jpge.cpp tools\ngmap\zstd\zstd.c >> "%LOG%" 2>&1
+          if errorlevel 1 exit /b 1
+
       - name: Publish build log on failure
         if: failure()
         shell: bash
@@ -66,4 +75,6 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: voxed
-          path: voxed.exe
+          path: |
+            voxed.exe
+            ngmap.exe

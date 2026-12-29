@@ -26,6 +26,7 @@ voxed.exe Maps\Ghost_Town_2048.vxl
 - Dragging the .vxl file onto voxed.exe works too  
 
 - Starting up voxed then pressing "Alt-F2" also brings the load menu (use it to load a 2048x2048 map).  
+- "Alt-F3" saves the map. Choose `.ngmap` as the type to export a compressed copy (Ghost Town 2048: 139 MB as .vxl, 0.9 MB as .ngmap). This needs `ngmap.exe` next to `voxed.exe`, see [tools/ngmap](tools/ngmap/README.md); it also turns an .ngmap back into a .vxl.  
 - To paste smaller maps (up to 1024x1024, e.g. Ace of Spades 512x512 levels) into the current map, use F: the .vxl is converted to .vox on the fly and stamped as classic, editable voxels.  
 This can be used to paste together smaller maps.
 

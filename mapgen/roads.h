@@ -2,7 +2,7 @@
 // Drawn road graph for mapgen.cpp. Included after the PNG writer and before
 // the VXL writer. Layout polylines come from layout.h; shared node heights,
 // 1/8 profiles, 25x25 flat pads and four aligned marsh bridges are enforced here.
-// Dark centers are wider/recessed; brown roadsides blend back to local grass at 35.
+// Dark centers are wider/recessed; brown roadsides have a 5-block verge and a 30-block grass blend.
 
 #include <queue>
 #include <limits>
@@ -10,6 +10,10 @@
 
 #define ROAD_GRADE_LIMIT 0.125           // 1 block of rise per 8 blocks maximum
 #define ROAD_RADIUS 7.0                 // 14-block total road width
+#define ROAD_COLOR_VERGE 5.0            // full brown for 5 blocks beyond the road edge
+#define ROAD_COLOR_GRADIENT 30.0        // then 30 blocks back to the local grass color
+#define ROAD_COLOR_START (ROAD_RADIUS + ROAD_COLOR_VERGE)       // 12 from the centerline
+#define ROAD_COLOR_END (ROAD_COLOR_START + ROAD_COLOR_GRADIENT) // 42 from the centerline
 #define ROAD_DARK_RADIUS 6.2            // old 4.7 + 1.5: dark width +3 blocks total
 #define ROAD_CENTER_DROP 1              // dark driving surface below the light border
 #define ROAD_BRIDGE_CENTER_Z (Z_WATER - 6)                 // driving surface: 6 above water
@@ -510,12 +514,12 @@ static void roads_apply_pads() {
     }
 
     // Ordinary 25x25 cores follow their local road profile. A separate distance
-    // field reaches 35 blocks for the brown roadside and its 30..35 blend.
+    // field reaches 42 blocks: 5 beyond the road edge, then a 30-block blend.
     for (size_t k = 0; k < ROAD_EDGES.size(); k++) {
         const std::vector<RoadPoint> &pts = ROAD_EDGES[k].pts;
         for (size_t n = 0; n < pts.size(); n++) {
             const int cx = (int)floor(pts[n].x + 0.5), cy = (int)floor(pts[n].y + 0.5);
-            const double radius = 12.0, outer = radius + 12.0, colorOuter = 35.0;
+            const double radius = 12.0, outer = radius + 12.0, colorOuter = ROAD_COLOR_END;
             for (int dy = -(int)colorOuter; dy <= (int)colorOuter; dy++) {
                 for (int dx = -(int)colorOuter; dx <= (int)colorOuter; dx++) {
                     const int x = cx + dx, y = cy + dy;
@@ -538,7 +542,7 @@ static void roads_apply_pads() {
         if (ROAD_NODES[n].degree < 3) continue;
         const int cx = (int)floor(ROAD_NODES[n].x + 0.5);
         const int cy = (int)floor(ROAD_NODES[n].y + 0.5);
-        const double radius = 20.0, outer = radius + 12.0, colorOuter = 35.0;
+        const double radius = 20.0, outer = radius + 12.0, colorOuter = ROAD_COLOR_END;
         for (int dy = -(int)colorOuter; dy <= (int)colorOuter; dy++) {
             for (int dx = -(int)colorOuter; dx <= (int)colorOuter; dx++) {
                 const int x = cx + dx, y = cy + dy;
@@ -569,13 +573,13 @@ static void roads_apply_pads() {
         ROAD_BASE_H[i] = H[i];
     }
 
-    // Brown, locally varied soil within 30 blocks of the centerline, then a
-    // smooth five-block gradient back to the exact local grass color at 35.
+    // Full brown for five blocks beyond the 7-block road radius, then a smooth
+    // 30-block gradient back to the exact local grass color (12..42 from center).
     // Water keeps its validated marsh palette. Rock/snow are applied afterwards.
     ROAD_COLOR_FULL = ROAD_COLOR_BLEND = 0;
     for (int i = 0; i < N; i++) {
         const double d = colorDistance[i];
-        if (ROAD_BASE_WATER[i] || d > 35.0) continue;
+        if (ROAD_BASE_WATER[i] || d > ROAD_COLOR_END) continue;
         const int x = i % VSID, y = i / VSID;
         const unsigned packed = BASE_TOP[i];
         const Col local = col3((packed >> 16) & 255, (packed >> 8) & 255, packed & 255);
@@ -584,10 +588,11 @@ static void roads_apply_pads() {
         const Col brown = col3(118.0 + brownTint,
                                84.0 + brownTint * 0.62,
                                54.0 + brownTint * 0.28);
-        const double blend = d <= 30.0 ? 0.0 : smoothstep((d - 30.0) / 5.0);
+        const double blend = d <= ROAD_COLOR_START ? 0.0
+                            : smoothstep((d - ROAD_COLOR_START) / ROAD_COLOR_GRADIENT);
         const double weight = 0.82 * (1.0 - blend);
         BASE_TOP[i] = road_color(mixc(local, brown, weight));
-        if (d <= 30.0) ROAD_COLOR_FULL++; else ROAD_COLOR_BLEND++;
+        if (d <= ROAD_COLOR_START) ROAD_COLOR_FULL++; else ROAD_COLOR_BLEND++;
     }
     color_surface();
     for (int i = 0; i < N; i++) ROAD_BASE_TOP[i] = TOP[i];
@@ -852,7 +857,8 @@ static void roads_report(FILE *f) {
             2.0 * ROAD_RADIUS, 2.0 * ROAD_DARK_RADIUS);
     fprintf(f, "road center recess=%d block; recess errors=%d (plateau remains flat)\n",
             ROAD_CENTER_DROP, ROAD_RECESS_ERRORS);
-    fprintf(f, "roadside color distance from centerline: brown through 30, local-grass gradient 30..35; full/blend columns=%d/%d\n",
+    fprintf(f, "roadside color: full brown %.0f blocks beyond road edge, then %.0f-block gradient; centerline distances %.0f..%.0f; full/blend columns=%d/%d\n",
+            ROAD_COLOR_VERGE, ROAD_COLOR_GRADIENT, ROAD_COLOR_START, ROAD_COLOR_END,
             ROAD_COLOR_FULL, ROAD_COLOR_BLEND);
     fprintf(f, "max road altitude all/mountain=%d/%d; longest land viaduct run=%.1f blocks\n",
             ROAD_MAX_ALT, ROAD_MOUNTAIN_MAX_ALT, ROAD_MAX_VIADUCT_RUN);

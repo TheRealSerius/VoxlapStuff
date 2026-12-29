@@ -8,7 +8,7 @@
 // Coastal/inland rise and road grade are limited to 1 block per 8 blocks.
 // Roadside 25x25 flat pads widen at junctions. South/north grass gradient,
 // slope-based gray rock and scattered snow at altitude >=200; no baked lighting.
-// Road centers are 3 blocks wider and recessed; brown roadsides fade at 30..35 blocks.
+// Road centers are 3 blocks wider/recessed; brown verges fade to grass over 30 blocks.
 // Procedural undergrounds are disabled pending Simon's replacement assets.
 // VXL + PNG + debug CSV + report output. KVX model placement comes later.
 //

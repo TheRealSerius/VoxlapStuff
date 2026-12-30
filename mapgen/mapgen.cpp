@@ -7,7 +7,8 @@
 // north-east mountain and flat plateau. The 56 drawn road links are replaced
 // on a 64-block orthogonal grid, preserving all 46 nodes and gentle flooded approaches.
 // Coastal/inland rise and road grade are limited to 1 block per 8 blocks.
-// No road height pads: constructible plots keep their terrain outside the 14-block road.
+// No road height pads: land beside at-grade roads forms shelves one block above
+// the carriageway, while tunnel roofs and water keep their original treatment.
 // South/north olive gradient, slope-based gray rock and scattered snow; no baked lighting.
 // Flat road centers use the Chernobyl palette; dusty verges fade over 30 blocks.
 // Six provisional land uses: SW village, central flooded city, E/SE city,
@@ -640,7 +641,7 @@ int main(int argc, char **argv) {
                 hmin, hmax, landMin, landMax, 255 - landMin);
         fprintf(f, "marsh water: drawn=%d columns (%.2f%%), remaining after roads=%d; type=marsh only, sea/river/delta=0\n",
                 drawnWater, 100.0 * drawnWater / (VSID * VSID), waterCount);
-        fprintf(f, "mountain: %d columns (%.2f%%); plateau: %d columns (%.2f%%), z=%d..%d (target 50..50)\n",
+        fprintf(f, "mountain: %d columns (%.2f%%); plateau: %d columns (%.2f%%), z=%d..%d (target 50..50 outside road terraces)\n",
                 mountainCount, 100.0 * mountainCount / (VSID * VSID),
                 plateauCount, 100.0 * plateauCount / (VSID * VSID), plateauMin, plateauMax);
         fprintf(f, "scattered snow columns at altitude >=200: %d\n", SNOW_COLUMNS);

@@ -25,6 +25,7 @@ static int *ROAD_Z = NULL;               // road surface z at each road column
 static float *ROAD_D = NULL;             // distance to the nearest centerline
 static int *ROAD_OVID = NULL;            // 0 or index+1 in ROAD_OV
 static unsigned char *ROAD_SPECIAL = NULL; // multi-span VXL column or neighbor
+static unsigned char *ROAD_BRIDGE_WATER = NULL; // drawn-bridge water column already stamped
 static int *ROAD_BASE_H = NULL;
 static unsigned *ROAD_BASE_TOP = NULL;
 static unsigned char *ROAD_BASE_WATER = NULL;
@@ -609,9 +610,18 @@ static void roads_stamp(const std::vector<RoadPoint> &pts, bool drawnBridge) {
                 const double d = hypot((double)dx, (double)dy);
                 if (d > ROAD_RADIUS) continue;
                 const int i = y * VSID + x;
-                if (d >= ROAD_D[i]) continue;
+                const bool bridgeWater = drawnBridge && ROAD_BASE_WATER[i];
+                // Once a drawn bridge owns a water column, terrestrial samples
+                // must not pull its deck toward the shore. Water samples still
+                // compete by distance and all impose the same light profile z.
+                if (bridgeWater) {
+                    if (ROAD_BRIDGE_WATER[i] && d >= ROAD_D[i]) continue;
+                } else {
+                    if (ROAD_BRIDGE_WATER[i] || d >= ROAD_D[i]) continue;
+                }
                 const int ground = ROAD_BASE_H[i];
-                const int rz = road_iclamp(pts[k].iz, 45, Z_LAND_MAX);
+                const int rz = bridgeWater ? ROAD_BRIDGE_PROFILE_Z
+                                           : road_iclamp(pts[k].iz, 45, Z_LAND_MAX);
                 const int fill = ground - rz;
                 const int cut = rz - ground;
                 int kind = 1;
@@ -627,6 +637,7 @@ static void roads_stamp(const std::vector<RoadPoint> &pts, bool drawnBridge) {
                 if (drop && surfaceZ != rz + ROAD_CENTER_DROP) ROAD_RECESS_ERRORS++;
 
                 ROAD_D[i] = (float)d;
+                if (bridgeWater) ROAD_BRIDGE_WATER[i] = 1;
                 ROAD_Z[i] = surfaceZ; // actual driving/border surface, used by clearance tests
                 ROAD[i] = (unsigned char)kind;
                 road_clear_overlay(i);
@@ -735,11 +746,12 @@ static void roads_generate() {
     ROAD_D = (float *)malloc(sizeof(float) * N);
     ROAD_OVID = (int *)calloc(N, sizeof(int));
     ROAD_SPECIAL = (unsigned char *)calloc(N, 1);
+    ROAD_BRIDGE_WATER = (unsigned char *)calloc(N, 1);
     ROAD_BASE_H = (int *)malloc(sizeof(int) * N);
     ROAD_BASE_TOP = (unsigned *)malloc(sizeof(unsigned) * N);
     ROAD_BASE_WATER = (unsigned char *)malloc(N);
     ROAD_BASE_BIOME = (unsigned char *)malloc(N);
-    if (!ROAD || !ROAD_Z || !ROAD_D || !ROAD_OVID || !ROAD_SPECIAL ||
+    if (!ROAD || !ROAD_Z || !ROAD_D || !ROAD_OVID || !ROAD_SPECIAL || !ROAD_BRIDGE_WATER ||
         !ROAD_BASE_H || !ROAD_BASE_TOP || !ROAD_BASE_WATER || !ROAD_BASE_BIOME) {
         fprintf(stderr, "roads: out of memory\n"); exit(1);
     }
@@ -811,6 +823,7 @@ static void roads_generate() {
     free(ROAD_BASE_WATER); ROAD_BASE_WATER = NULL;
     free(ROAD_BASE_BIOME); ROAD_BASE_BIOME = NULL;
     free(ROAD_D); ROAD_D = NULL;
+    free(ROAD_BRIDGE_WATER); ROAD_BRIDGE_WATER = NULL;
     printf("roads: %d/%d segments, %d columns, max grade %.4f, violations %d\n",
            ROAD_ROUTES_OK, ROAD_ROUTES_TOTAL, ROAD_TOTAL, ROAD_MAX_GRADE, ROAD_GRADE_VIOLATIONS);
 }

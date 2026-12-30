@@ -416,6 +416,7 @@ static void write_png(const char *path, int w, int h, const unsigned char *rgb) 
 //------------------------- roads and undergrounds ---------------------------
 #include "roads.h"
 #include "underground.h"
+#include "validation.h"
 
 //----------------------------- VXL writer ----------------------------------
 static void put32le(FILE *f, unsigned v) {
@@ -500,6 +501,9 @@ int main(int argc, char **argv) {
     roads_generate();
     printf("roads generated in %.1fs\n", (double)(clock() - t0) / CLOCKS_PER_SEC);
     printf("undergrounds disabled pending replacement assets\n");
+    // Audit the actual sparse 3D representation. Outputs are still written on
+    // failure so a red validation run remains inspectable; exit code 2 flags it.
+    const bool validationPass = validation_run(outdir);
 
     char path[1024];
     snprintf(path, sizeof(path), "%s\\map.vxl", outdir); write_vxl(path);
@@ -629,10 +633,11 @@ int main(int argc, char **argv) {
         fprintf(f, "heightmap.csv: %d rows (debug only; client reads map.vxl; Calc row limit is 1048576)\n",
                 VSID * VSID);
         roads_report(f);
+        validation_report(f);
         underground_report(f);
         fprintf(f, "total time: %.1fs\n", (double)(clock() - t0) / CLOCKS_PER_SEC);
         fclose(f);
     }
     printf("done in %.1fs -> %s\n", (double)(clock() - t0) / CLOCKS_PER_SEC, outdir);
-    return 0;
+    return validationPass ? 0 : 2;
 }

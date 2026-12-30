@@ -276,9 +276,12 @@ extern void voxbackup (long, long, long, long, long);
 extern void voxdontrestore ();
 extern void voxrestore ();
 extern void voxredraw ();
-	//MODERN: multi-level undo ring (8 snapshots)
+	//MODERN: multi-level undo ring (8 user actions; a paint stroke can span regions)
 extern long voxundopop ();
 extern void voxundosnap (long, long, long, long);
+extern void voxundostrokebegin ();
+extern void voxundastrokesnap (long, long, long, long);
+extern void voxundostrokeend ();
 extern void voxundoclear ();
 
 	//High-level (easy) picture loading function:

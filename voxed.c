@@ -15,6 +15,7 @@ winmain.obj: winmain.cpp;                 cl /c /J /TP winmain.cpp /Ox /Ob2 /G6F
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <time.h>
 #include "sysmain.h"
 #include "voxlap5.h"
 #define SCISSORDIST 1.0
@@ -2459,6 +2460,24 @@ void helpdraw ()
 		memset((void *)(y*bytesperline+frameplace+(x<<2)),0xc0,(80*4)<<2);
 }
 
+	//MODERN: one undo action per complete paint stroke (press to release).
+	//The engine groups every region touched while the brush moves.
+static long MODERNpaintstroke = 0, MODERNpaintstrokeaction = 0;
+static void MODERNpaintend ()
+{
+	if (!MODERNpaintstroke) return;
+	voxundostrokeend();
+	MODERNpaintstroke = MODERNpaintstrokeaction = 0;
+}
+static void MODERNpaintbegin (long action)
+{
+	if ((MODERNpaintstroke) && (MODERNpaintstrokeaction == action)) return;
+	MODERNpaintend();
+	if (backedup >= 0) voxdontrestore(); //flush any older live preview first
+	voxundostrokebegin();
+	MODERNpaintstroke = 1; MODERNpaintstrokeaction = action;
+}
+
 void uninitapp ()
 {
 	long i;
@@ -2475,6 +2494,8 @@ void uninitapp ()
 #endif
 	}
 
+	MODERNpaintend();
+	voxundoclear();
 	kzuninit();
 	uninitvoxlap();
 }
@@ -2525,7 +2546,6 @@ static void MODERNcolorblob () //MODERN: paint a color sphere (brush size), geom
 {
 	long xx, yy, zz, m, j, rr, dirty = 0;
 	rr = (long)vx5.currad;
-	voxdontrestore();
 	for(xx=hit.x-rr+1;xx<hit.x+rr;xx++)
 	{
 		if ((unsigned long)xx >= VSID) continue;
@@ -2541,7 +2561,7 @@ static void MODERNcolorblob () //MODERN: paint a color sphere (brush size), geom
 				j = getcube(xx,yy,zz);
 				if (((unsigned long)j >= 2) && (*(long *)j != vx5.curcol))
 				{
-					if (!dirty) { voxundosnap(hit.x-rr,hit.y-rr,hit.x+rr+1,hit.y+rr+1); dirty = 1; } //one snapshot per repeated blob, only on real changes
+					if (!dirty) { voxundastrokesnap(hit.x-rr,hit.y-rr,hit.x+rr+1,hit.y+rr+1); dirty = 1; } //capture this region once per application, grouped into the current stroke
 					*(long *)j = vx5.curcol;
 				}
 			}
@@ -3203,6 +3223,184 @@ void MODERNsavekvx (const char *filnam, kv6data *kv)
 	messagetimeout = totclk+4000;
 }
 
+#ifdef _WIN32
+	//MODERN: timestamped per-map snapshots. The latest 20 different maps are
+	//kept in snapshots\<map>_<YYYY-MM-DD_HH-MM-SS>[-##].vxl.
+#define MODERN_SNAPSHOT_KEEP 20
+#define MODERN_SNAPSHOT_MS (5*60*1000)
+static char MODERNsnapshotlatest[MAX_PATH+1] = "";
+static time_t MODERNsnapshotlatesttime = 0;
+static long MODERNsnapshotnext = -1;
+
+static void MODERNsnapshotmapkey (char *key)
+{
+	const char *base = vxlfilnam, *p, *dot;
+	long i, len;
+	for(p=vxlfilnam;*p;p++) if ((*p == '\\') || (*p == '/') || (*p == ':')) base = p+1;
+	dot = strrchr(base,'.'); len = dot ? (long)(dot-base) : (long)strlen(base);
+	if (len > 31) len = 31;
+	for(i=0;i<len;i++)
+	{
+		char ch = base[i];
+		if (((ch >= 'a') && (ch <= 'z')) || ((ch >= 'A') && (ch <= 'Z')) ||
+			((ch >= '0') && (ch <= '9')) || (ch == '-') || (ch == '_')) key[i] = ch;
+		else key[i] = '_';
+	}
+	key[i] = 0; if (!i) strcpy(key,"map");
+}
+
+static long MODERNsnapshotparse (const char *name, const char *prefix, time_t *when)
+{
+	struct tm t;
+	int y, mo, d, h, mi, s;
+	long n = (long)strlen(name);
+	if ((n < 4) || (stricmp(&name[n-4],".vxl"))) return(0);
+	if (strncmp(name,prefix,strlen(prefix))) return(0);
+	if (sscanf(&name[strlen(prefix)],"%4d-%2d-%2d_%2d-%2d-%2d",&y,&mo,&d,&h,&mi,&s) != 6) return(0);
+	memset(&t,0,sizeof(t)); t.tm_year = y-1900; t.tm_mon = mo-1; t.tm_mday = d;
+	t.tm_hour = h; t.tm_min = mi; t.tm_sec = s; t.tm_isdst = -1;
+	*when = mktime(&t); return(*when != (time_t)-1);
+}
+
+static void MODERNsnapshotfind (char *latest, char *oldest, time_t *latesttime, long *count)
+{
+	WIN32_FIND_DATAA ff;
+	HANDLE h;
+	char key[40], prefix[48], pattern[MAX_PATH+1];
+	time_t t;
+	MODERNsnapshotmapkey(key); sprintf(prefix,"%s_",key);
+	sprintf(pattern,"snapshots\\%s*.vxl",prefix);
+	latest[0] = oldest[0] = 0; *latesttime = 0; *count = 0;
+	h = FindFirstFileA(pattern,&ff);
+	if (h == INVALID_HANDLE_VALUE) return;
+	do
+	{
+		if ((!(ff.dwFileAttributes&FILE_ATTRIBUTE_DIRECTORY)) && (MODERNsnapshotparse(ff.cFileName,prefix,&t)))
+		{
+			(*count)++;
+			if ((!latest[0]) || (strcmp(ff.cFileName,latest) > 0)) { strcpy(latest,ff.cFileName); *latesttime = t; }
+			if ((!oldest[0]) || (strcmp(ff.cFileName,oldest) < 0)) strcpy(oldest,ff.cFileName);
+		}
+	} while (FindNextFileA(h,&ff));
+	FindClose(h);
+}
+
+static void MODERNsnapshotrefresh ()
+{
+	char latest[MAX_PATH+1], oldest[MAX_PATH+1], path[MAX_PATH+1];
+	time_t t;
+	long count;
+	for(;;)
+	{
+		MODERNsnapshotfind(latest,oldest,&t,&count);
+		if (count <= MODERN_SNAPSHOT_KEEP) break;
+		sprintf(path,"snapshots\\%s",oldest);
+		if (!DeleteFileA(path)) break; //never loop forever on a locked file
+	}
+	if (latest[0]) sprintf(MODERNsnapshotlatest,"snapshots\\%s",latest);
+	else MODERNsnapshotlatest[0] = 0;
+	MODERNsnapshotlatesttime = t;
+}
+
+static long MODERNsnapshotmatch (const char *fa, const char *fb)
+{
+	FILE *a = fopen(fa,"rb"), *b = fopen(fb,"rb");
+	unsigned char ba[4096], bb[4096];
+	long na, nb, same = 0;
+	if ((!a) || (!b)) { if (a) fclose(a); if (b) fclose(b); return(0); }
+	na = (long)fread(ba,1,12,a); nb = (long)fread(bb,1,12,b);
+	if ((na != 12) || (nb != 12) || (memcmp(ba,bb,12))) goto done;
+		//Skip the 96-byte camera block: moving the view is not a map edit.
+	if ((fseek(a,96,SEEK_CUR)) || (fseek(b,96,SEEK_CUR))) goto done;
+	for(;;)
+	{
+		na = (long)fread(ba,1,sizeof(ba),a); nb = (long)fread(bb,1,sizeof(bb),b);
+		if ((na != nb) || (memcmp(ba,bb,na))) goto done;
+		if (!na) { same = 1; break; }
+	}
+done:
+	fclose(a); fclose(b); return(same);
+}
+
+static long MODERNsnapshotsave ()
+{
+	char key[40], stamp[32], tmp[MAX_PATH+1], dest[MAX_PATH+1];
+	char latest[MAX_PATH+1], oldest[MAX_PATH+1];
+	struct tm *lt;
+	time_t now, latesttime;
+	long count, suffix;
+	CreateDirectoryA("snapshots",NULL);
+	MODERNsnapshotmapkey(key);
+	sprintf(tmp,"snapshots\\_tmp_%lu.vxl",(unsigned long)GetCurrentProcessId());
+	if (!savevxl(tmp,&ipos,&istr,&ihei,&ifor)) goto fail;
+
+	MODERNsnapshotfind(latest,oldest,&latesttime,&count);
+	if (latest[0])
+	{
+		sprintf(dest,"snapshots\\%s",latest);
+		if (MODERNsnapshotmatch(tmp,dest)) { DeleteFileA(tmp); return(0); } //unchanged map: keep history clean
+	}
+	now = time(NULL); lt = localtime(&now);
+	if ((!lt) || (!strftime(stamp,sizeof(stamp),"%Y-%m-%d_%H-%M-%S",lt))) goto fail;
+	for(suffix=0;suffix<100;suffix++)
+	{
+		if (!suffix) sprintf(dest,"snapshots\\%s_%s.vxl",key,stamp);
+		else sprintf(dest,"snapshots\\%s_%s_%02ld.vxl",key,stamp,suffix);
+		if (GetFileAttributesA(dest) == INVALID_FILE_ATTRIBUTES) break;
+	}
+	if (suffix >= 100) goto fail;
+	if (!MoveFileExA(tmp,dest,MOVEFILE_REPLACE_EXISTING)) goto fail;
+	MODERNsnapshotrefresh();
+	sprintf(message,"Snapshot saved"); messagetimeout = totclk+4000;
+	return(1);
+fail:
+	DeleteFileA(tmp);
+	sprintf(message,"Snapshot failed"); messagetimeout = totclk+4000;
+	return(0);
+}
+
+static void MODERNsnapshotpoll ()
+{
+	if (MODERNsnapshotnext < 0) { MODERNsnapshotnext = totclk+MODERN_SNAPSHOT_MS; return; }
+	if (totclk < MODERNsnapshotnext) return;
+	if ((MODERNpaintstroke) || (backedup >= 0)) { MODERNsnapshotnext = totclk+1000; return; }
+	MODERNsnapshotnext = totclk+MODERN_SNAPSHOT_MS;
+	MODERNsnapshotsave();
+}
+
+static long MODERNsnapshotrestore (long fromundo)
+{
+	char text[512];
+	long minutes;
+	time_t now;
+	MODERNsnapshotrefresh();
+	ddflip2gdi();
+	if (!MODERNsnapshotlatest[0])
+	{
+		if (fromundo) MessageBoxA(ghwnd,"No undone move left.","VOXED",MB_OK|MB_ICONINFORMATION);
+		else { sprintf(message,"No snapshot available"); messagetimeout = totclk+4000; }
+		resetkeyboard(); return(0);
+	}
+	now = time(NULL); minutes = (long)(difftime(now,MODERNsnapshotlatesttime)/60.0);
+	if (minutes < 0) minutes = 0;
+	if (fromundo) sprintf(text,"No undone move left.\nRestore last snapshot (%ld minutes ago) ?",minutes);
+	else sprintf(text,"Restore last snapshot (%ld minutes ago) ?\n(this can't be undone)",minutes);
+	if (MessageBoxA(ghwnd,text,"VOXED",MB_YESNO|MB_ICONQUESTION) != IDYES) { resetkeyboard(); return(0); }
+	MODERNpaintend(); //only a confirmed restore finishes the current stroke
+	resetkeyboard();
+	if (!loadvxl(MODERNsnapshotlatest,&ipos,&istr,&ihei,&ifor))
+	{
+		MessageBoxA(ghwnd,"Snapshot restore failed.","VOXED",MB_OK|MB_ICONERROR);
+		return(0);
+	}
+	MODERNsafecam(&ipos); fixanglemode();
+	hind = ohind = 0; backedup = -1;
+	MODERNsnapshotnext = totclk+MODERN_SNAPSHOT_MS;
+	sprintf(message,"Snapshot restored"); messagetimeout = totclk+4000;
+	resetkeyboard(); return(1);
+}
+#endif
+
 void doframe ()
 {
 	vx5sprite tempspr;
@@ -3213,6 +3411,7 @@ void doframe ()
 	float f, t, ox, oy, oz, dx, dy, dz, rr[9], fmousx, fmousy;
 	long i, j, k, l, m, x, y, z, xx, yy, zz, r, g, b, bakcol;
 	char snotbuf[max(MAX_PATH+1,256)], ch, *v;
+	long paintaction = 0; //1: left paint, 2: right blob, 3: left blob
 
 #ifdef _WIN32
 	{ static long capinit = 0; if (!capinit) { capinit = 1; setmousecaptive(mousecaptive); sprintf(message,"Mouse captured (Esc: release)"); messagetimeout = totclk+4000; } }
@@ -3657,6 +3856,9 @@ void doframe ()
 
 	odtotclk = dtotclk; readklock(&dtotclk);
 	ftol(dtotclk*1000.0,&totclk); fsynctics = (float)(dtotclk-odtotclk);
+#ifdef _WIN32
+	MODERNsnapshotpoll();
+#endif
 	ftol(1000.0/fsynctics,&i);
 
 	frameval[numframes&(AVERAGEFRAMES-1)] = i;
@@ -4160,17 +4362,33 @@ void doframe ()
 	if (keystatus[0x13]) { keystatus[0x13] = 0; angincmode ^= 1; if (!angincmode) vx5.anginc = 1; }  //R
 	//MODERN: Q is now strafe-left; old anglemode toggle on this key removed
 
-	if (keystatus[0xe])    //Backspace: MODERN multi-level undo (Shift+Backspace: remove most recent cursor)
+	if (keystatus[0xe])    //Backspace: undo action; LShift: snapshot; RShift: remove cursor
 	{
 		keystatus[0xe] = 0;
 		if (colselectmode) colselectmode = 0;
+#ifdef _WIN32
+		else if (keystatus[0x2a]) MODERNsnapshotrestore(0);
+		else if (keystatus[0x36]) numcurs = max(numcurs-1,0);
+#else
 		else if (keystatus[0x2a]|keystatus[0x36]) numcurs = max(numcurs-1,0);
+#endif
 		else
 		{
+			MODERNpaintend(); //an undo never splits the stroke currently being painted
 			if (backedup >= 0) voxdontrestore(); //commit live preview into the undo ring
-			if (voxundopop()) sprintf(message,"Undo");
-			else sprintf(message,"Nothing to undo");
-			messagetimeout = totclk+4000;
+			if (voxundopop())
+			{
+				hind = ohind = 0;
+				sprintf(message,"Undo"); messagetimeout = totclk+4000;
+			}
+			else
+			{
+#ifdef _WIN32
+				MODERNsnapshotrestore(1);
+#else
+				sprintf(message,"Nothing to undo"); messagetimeout = totclk+4000;
+#endif
+			}
 		}
 	}
 	if (keystatus[0x2b])   //\ (undo/redo most recent editing changes)
@@ -5047,6 +5265,7 @@ void doframe ()
 					}
 				}
 				else i = -1;
+				MODERNpaintend();
 				if (loadvxl(v,&ipos,&istr,&ihei,&ifor))
 				{
 					initsxl(); //IS THIS A GOOD IDEA?
@@ -5056,6 +5275,10 @@ void doframe ()
 					ftol(ipos.y-.5,&lipos.y);
 					ftol(ipos.z-.5,&lipos.z);
 					fixanglemode();
+					hind = ohind = 0;
+#ifdef _WIN32
+					MODERNsnapshotrefresh(); MODERNsnapshotnext = -1;
+#endif
 				}
 			}
 #endif
@@ -5074,8 +5297,12 @@ void doframe ()
 			ddflip2gdi(); strcpy(fileselectnam,vxlfilnam);
 			if (v = (char *)savefileselect("SAVE VXL file AS...","*.VXL\0*.vxl\0All files (*.*)\0*.*\0\0","VXL"))
 			{
+				MODERNpaintend();
 				strcpy(vxlfilnam,v);
 				savevxl(vxlfilnam,&ipos,&istr,&ihei,&ifor);
+#ifdef _WIN32
+				MODERNsnapshotrefresh(); MODERNsnapshotnext = -1;
+#endif
 				//savesxl(sxlfilnam);
 			}
 #endif
@@ -5269,8 +5496,20 @@ void doframe ()
 
 	obstatus = bstatus; readmouse(&fmousx,&fmousy,&fmousewheel,&bstatus);
 #ifdef _WIN32
+		//Buffered DirectInput can lose a held button transition. Poll RMB like
+		//Shift so Paint+LShift+RMB keeps repeating until the physical release.
+	if (canrender()) { if (GetAsyncKeyState(VK_RBUTTON)&0x8000) bstatus |= 2; else bstatus &= ~2; }
+	else bstatus &= ~2;
 	if (!mousecaptive) { fmousx = fmousy = fmousewheel = 0; bstatus = 0; } //released cursor: suspend editor mouse input
 #endif
+
+	paintaction = 0;
+	if ((paintmode) && (!(helpmode&1)) && (!colselectmode))
+	{
+		if (bstatus&1) paintaction = keystatus[0x2a] ? 3 : 1;
+		else if ((bstatus&2) && (keystatus[0x2a])) paintaction = 2;
+	}
+	if ((MODERNpaintstroke) && (paintaction != MODERNpaintstrokeaction)) MODERNpaintend();
 
 	//------- MODERN BINDINGS (mouse) -------
 	if (!(helpmode&1))
@@ -5305,7 +5544,7 @@ void doframe ()
 			{
 				if ((!lblob) && (hind)) //1 blob per click, never repeated
 				{
-					if (paintmode) MODERNcolorblob(); //paint: color brush with adjustable radius (wheel)
+					if (paintmode) { MODERNpaintbegin(3); MODERNcolorblob(); } //paint: color brush with adjustable radius (wheel)
 					else { hind = 0; thit[0] = hit; tsolid = 0; backtag = SETSPH; voxredraw(); MODERNsetcurs(hit.x,hit.y,hit.z); } //edit: add blob (cursor at blob center)
 				}
 				lblob = 1;
@@ -5313,7 +5552,14 @@ void doframe ()
 			else lblob = 0;
 			if ((!(keystatus[0x2a])) && (MODERNrepeat(1,(bstatus&1) != 0,paintmode ? 2 : 0)))
 			{
-				if (paintmode) { if (hind) { voxdontrestore(); if (*hind != vx5.curcol) { voxundosnap(hit.x-1,hit.y-1,hit.x+2,hit.y+2); *hind = vx5.curcol; } } } //paint only real color changes: continuous repeat must not flood the undo ring
+				if (paintmode)
+				{
+					if (hind)
+					{
+						MODERNpaintbegin(1);
+						if (*hind != vx5.curcol) { voxundastrokesnap(hit.x-1,hit.y-1,hit.x+2,hit.y+2); *hind = vx5.curcol; }
+					}
+				}
 				else MODERNplace(); //place block next to aimed surface
 			}
 			if (bstatus&1) bstatus &= ~1; //consume click
@@ -5326,7 +5572,7 @@ void doframe ()
 			{
 				if (paintmode)
 				{
-					if ((MODERNrepeat(3,1,1)) && (hind)) MODERNcolorblob(); //held LShift+RMB: immediate blob, then one every 150ms
+					if ((MODERNrepeat(3,1,1)) && (hind) && (paintaction == 2)) { MODERNpaintbegin(2); MODERNcolorblob(); } //held LShift+RMB: immediate blob, then one every 150ms
 				}
 				else
 				{
@@ -5793,6 +6039,10 @@ long initapp (long argc, char **argv)
 		if (kbdhelp_load()) helpmode = 2; // TD help
 #endif
 
+#ifdef _WIN32
+	MODERNsnapshotrefresh();
+	MODERNsnapshotnext = -1;
+#endif
 	readklock(&odtotclk);
 	numframes = 0;
 	return(0);

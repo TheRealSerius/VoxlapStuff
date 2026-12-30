@@ -1,9 +1,9 @@
-mapgen report - Chernobyl urban/industrial/freight theme on drawn layout
+mapgen report - Chernobyl theme, drawn terrain masks + orthogonal grid roads
 seed: 12345
-height z: min=50 max=255; land z: min=50 max=254; maximum land altitude=205
+height z: min=50 max=255; land z: min=50 max=255; maximum land altitude=205
 marsh water: drawn=816939 columns (19.48%), remaining after roads=816939; type=marsh only, sea/river/delta=0
 mountain: 398705 columns (9.51%); plateau: 100457 columns (2.40%), z=50..50 (target 50..50)
-scattered snow columns at altitude >=200: 35174
+scattered snow columns at altitude >=200: 33814
 VXL color alpha: 128; baked lighting: none
 biome plains      : 2306938 columns (55.0%), base land z=75..243
 biome mountain    : 298248 columns (7.1%), base land z=50..184
@@ -12,80 +12,23 @@ biome marsh banks : 671722 columns (16.0%), base land z=226..254
 biome marsh water : 816939 columns (19.5%), base land z=255..255
 heightmap.csv: 4194304 rows (debug only; client reads map.vxl; Calc row limit is 1048576)
 Chernobyl theme: flat cores use fixed targets; shore fade=32..128 blocks; water/mountain/plateau excluded
-zone urban     : domain=743662 columns, flat core=87955, target z=224, base z=224..224, final z=212..236, base/final max step=0/9, road-pad adjusted=18954
-zone industrial: domain=366382 columns, flat core=74765, target z=222, base z=222..222, final z=208..232, base/final max step=0/8, road-pad adjusted=18536
-zone freight   : domain=301236 columns, flat core=67600, target z=227, base z=227..227, final z=226..228, base/final max step=0/2, road-pad adjusted=4637
+zone urban     : domain=743662 columns, flat core=87955, target z=224, base z=224..224, final z=215..233, base/final max step=0/9, road-pad adjusted=3837
+zone industrial: domain=366382 columns, flat core=74765, target z=222, base z=222..222, final z=213..231, base/final max step=0/9, road-pad adjusted=4459
+zone freight   : domain=301236 columns, flat core=67600, target z=227, base z=227..227, final z=224..236, base/final max step=0/9, road-pad adjusted=3500
 flooded urban fringe: land columns=243799; urban-envelope water columns=120176 (validated water palette unchanged)
-roads: 56/56 drawn segments completed; aligned drawn bridges=4/4
-segment 00: 1284.3 blocks, 1362 samples, nodes 2-4
-segment 01: 1087.4 blocks, 1141 samples, nodes 1-10
-segment 02: 804.8 blocks, 850 samples, nodes 0-5
-segment 03: 680.9 blocks, 724 samples, nodes 27-12
-segment 04: 575.0 blocks, 604 samples, nodes 11-26
-segment 05: 563.3 blocks, 597 samples, nodes 38-26
-segment 06: 522.3 blocks, 552 samples, nodes 44-29
-segment 07: 532.1 blocks, 563 samples, nodes 40-37
-segment 08: 485.6 blocks, 510 samples, nodes 31-22
-segment 09: 468.5 blocks, 495 samples, nodes 42-31
-segment 10: 402.4 blocks, 426 samples, nodes 12-7
-segment 11: 397.6 blocks, 423 samples, nodes 12-18
-segment 12: 367.0 blocks, 396 samples, nodes 3-7
-segment 13: 383.1 blocks, 399 samples, nodes 38-37
-segment 14: 385.0 blocks, 405 samples, nodes 3-1
-segment 15: 361.4 blocks, 387 samples, nodes 23-15
-segment 16: 365.4 blocks, 383 samples, nodes 13-8
-segment 17: 340.1 blocks, 360 samples, nodes 32-36
-segment 18: 337.8 blocks, 357 samples, nodes 19-23
-segment 19: 333.1 blocks, 360 samples, nodes 41-42
-segment 20: 332.4 blocks, 350 samples, nodes 42-44
-segment 21: 320.9 blocks, 337 samples, nodes 31-29
-segment 22: 323.2 blocks, 339 samples, nodes 23-29
-segment 23: 289.8 blocks, 310 samples, nodes 7-13
-segment 24: 286.8 blocks, 304 samples, nodes 11-9
-segment 25: 262.3 blocks, 278 samples, nodes 34-37
-segment 26: 247.7 blocks, 265 samples, nodes 13-17
-segment 27: 269.9 blocks, 278 samples, nodes 11-5
-segment 28: 243.1 blocks, 258 samples, nodes 9-6
-segment 29: 239.7 blocks, 258 samples, nodes 30-27
-segment 30: 207.2 blocks, 220 samples, nodes 17-21
-segment 31: 192.2 blocks, 206 samples, nodes 36-41
-segment 32: 193.4 blocks, 209 samples, nodes 26-27
-segment 33: 189.3 blocks, 203 samples, nodes 19-22
-segment 34: 186.9 blocks, 193 samples, nodes 45-44
-segment 35: 179.8 blocks, 188 samples, nodes 20-22
-segment 36: 154.2 blocks, 167 samples, nodes 30-34
-segment 37: 150.3 blocks, 159 samples, nodes 34-33
-segment 38: 134.2 blocks, 140 samples, nodes 25-24
-segment 39: 117.6 blocks, 127 samples, nodes 39-38
-segment 40: 106.2 blocks, 115 samples, nodes 17-18
-segment 41: 102.3 blocks, 111 samples, nodes 32-28
-segment 42: 99.7 blocks, 109 samples, nodes 19-16
-segment 43: 90.7 blocks, 98 samples, nodes 32-31
-segment 44: 94.2 blocks, 98 samples, nodes 41-43
-segment 45: 98.9 blocks, 103 samples, nodes 2-3
-segment 46: 72.1 blocks, 77 samples, nodes 9-12
-segment 47: 61.6 blocks, 68 samples, nodes 36-35
-segment 48: 161.8 blocks, 172 samples, nodes 14-8
-segment 49: 410.1 blocks, 432 samples, nodes 8-1
-segment 50: 201.7 blocks, 222 samples, nodes 30-24
-segment 51: 375.4 blocks, 394 samples, nodes 24-18
-segment 52: 126.4 blocks, 128 samples, nodes 14-16, drawn bridge
-segment 53: 136.2 blocks, 138 samples, nodes 20-21, drawn bridge
-segment 54: 128.3 blocks, 130 samples, nodes 40-43, drawn bridge
-segment 55: 107.4 blocks, 109 samples, nodes 10-15, drawn bridge
-road columns: ground=246113 viaduct/bridge=6421 tunnel=39 embankment=321 total=252894
-road works: mountain tunnels=0 viaducts=0 embankments=0, marsh bridges=6421 embankments=321
-road width: 14.0 blocks total; dark center 12.4 (+3.0), light border outside it
-road center recess=1 block; recess errors=0 (plateau remains flat)
-roadside color: full dusty #4F4C43 5 blocks beyond road edge, then 30-block gradient; centerline distances 12..42; full/blend columns=411280/925295
-max road altitude all/mountain=204/204; longest land viaduct run=0.0 blocks
-tunnel clearance: 9 blocks minimum; roof/clearance errors=0
-road max grade: 0.125000 (limit 0.125), max rise per 8 blocks=1, 8-block pair violations=0
-shared node constraint errors=0; graded profile fallbacks=21
-drawn bridge driving surface z min/max over water=249/250 (target 249: exactly 6 blocks above water)
-drawn bridge light-border profile maximum z=248 (target 248: one block above driving surface)
-flat road pads (border/profile level): full 25x25-core columns=400052, transition columns=392249; junction radius=20 blocks
-plateau flatness errors (target z=50)=0
-road connectivity: 252894/252894 columns (100.00%)
+roads: orthogonal coarse grid, 16 lines (8 vertical + 8 horizontal), spacing=256, offset=128; drawn polylines used=0
+grid intersections=57; shared-height conflicts=0; non-orthogonal centerline edges=0; height pads=0
+road columns: ground=310766 viaduct=0 tunnel=20336 embankment=12644 flooded-water=83812 total=427558
+road width: 14.0 blocks; center recess=0; max road altitude=171
+roadside color: dusty #4F4C43, distances 12..42; full/blend columns=563364/1122751
+profile solver: multi-source Lipschitz envelopes (Dijkstra+BFS), continuous max step=0.125000000; integer fallback=0
+road max rise per 8 blocks=1 (limit 1), pair violations=0, reported grade=0.125000
+flooded approaches: land ramp columns=139508, submerged water columns=83812, max rise/8=1, violations=0, grade=0.125000
+deep-water exact-color errors=0; tunnel clearance=9, errors=0
+protected relief road columns/errors=0; plateau flatness errors=0
+building plots urban     : columns=80396, z=224..224, max adjacent step=0 (roads excluded, no pads)
+building plots industrial: columns=65527, z=222..222, max adjacent step=0 (roads excluded, no pads)
+building plots freight   : columns=58369, z=227..227, max adjacent step=0 (roads excluded, no pads)
+road connectivity: largest component=427213/427558 columns (99.92%), components=6
 undergrounds: disabled, replacement assets pending from Simon
-total time: 6.7s
+total time: 7.9s

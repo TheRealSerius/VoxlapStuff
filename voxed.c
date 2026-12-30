@@ -3224,13 +3224,38 @@ void MODERNsavekvx (const char *filnam, kv6data *kv)
 }
 
 #ifdef _WIN32
-	//MODERN: timestamped per-map snapshots. The latest 20 different maps are
-	//kept in snapshots\<map>_<YYYY-MM-DD_HH-MM-SS>[-##].vxl.
+	//MODERN: timestamped per-map snapshots beside voxed.exe. The latest 20
+	//different maps are kept in Snapshots\<map>_<YYYY-MM-DD_HH-MM-SS>[-##].vxl.
 #define MODERN_SNAPSHOT_KEEP 20
 #define MODERN_SNAPSHOT_MS (5*60*1000)
-static char MODERNsnapshotlatest[MAX_PATH+1] = "";
+#define MODERN_SNAPSHOT_PATH 1024
+#define MODERN_SNAPSHOT_MAPMAX 160
+static char MODERNsnapshotlatest[MODERN_SNAPSHOT_PATH] = "";
+static char MODERNsnapshotdir[MODERN_SNAPSHOT_PATH] = "";
 static time_t MODERNsnapshotlatesttime = 0;
 static long MODERNsnapshotnext = -1;
+
+static const char *MODERNsnapshotfolder ()
+{
+	long n;
+	char *p, *q;
+	if (MODERNsnapshotdir[0]) return(MODERNsnapshotdir);
+	n = (long)GetModuleFileNameA(NULL,MODERNsnapshotdir,MODERN_SNAPSHOT_PATH-256);
+	if ((n <= 0) || (n >= MODERN_SNAPSHOT_PATH-256)) strcpy(MODERNsnapshotdir,".");
+	else
+	{
+		p = strrchr(MODERNsnapshotdir,'\\'); q = strrchr(MODERNsnapshotdir,'/');
+		if ((q) && ((!p) || (q > p))) p = q;
+		if (p) *p = 0; else strcpy(MODERNsnapshotdir,".");
+	}
+	strcat(MODERNsnapshotdir,"\\Snapshots");
+	return(MODERNsnapshotdir);
+}
+
+static void MODERNsnapshotfile (char *path, const char *name)
+{
+	sprintf(path,"%s\\%s",MODERNsnapshotfolder(),name);
+}
 
 static void MODERNsnapshotmapkey (char *key)
 {
@@ -3238,15 +3263,16 @@ static void MODERNsnapshotmapkey (char *key)
 	long i, len;
 	for(p=vxlfilnam;*p;p++) if ((*p == '\\') || (*p == '/') || (*p == ':')) base = p+1;
 	dot = strrchr(base,'.'); len = dot ? (long)(dot-base) : (long)strlen(base);
-	if (len > 31) len = 31;
+	if (len > MODERN_SNAPSHOT_MAPMAX) len = MODERN_SNAPSHOT_MAPMAX;
 	for(i=0;i<len;i++)
 	{
-		char ch = base[i];
-		if (((ch >= 'a') && (ch <= 'z')) || ((ch >= 'A') && (ch <= 'Z')) ||
-			((ch >= '0') && (ch <= '9')) || (ch == '-') || (ch == '_')) key[i] = ch;
-		else key[i] = '_';
+		unsigned char ch = (unsigned char)base[i];
+		if ((ch < 32) || (ch == '<') || (ch == '>') || (ch == ':') || (ch == '"') ||
+			(ch == '/') || (ch == '\\') || (ch == '|') || (ch == '?') || (ch == '*')) key[i] = '_';
+		else key[i] = ch;
 	}
-	key[i] = 0; if (!i) strcpy(key,"map");
+	while ((i > 0) && ((key[i-1] == ' ') || (key[i-1] == '.'))) i--;
+	key[i] = 0; if (!i) strcpy(key,"untitled");
 }
 
 static long MODERNsnapshotparse (const char *name, const char *prefix, time_t *when)
@@ -3255,7 +3281,7 @@ static long MODERNsnapshotparse (const char *name, const char *prefix, time_t *w
 	int y, mo, d, h, mi, s;
 	long n = (long)strlen(name);
 	if ((n < 4) || (stricmp(&name[n-4],".vxl"))) return(0);
-	if (strncmp(name,prefix,strlen(prefix))) return(0);
+	if (strnicmp(name,prefix,strlen(prefix))) return(0);
 	if (sscanf(&name[strlen(prefix)],"%4d-%2d-%2d_%2d-%2d-%2d",&y,&mo,&d,&h,&mi,&s) != 6) return(0);
 	memset(&t,0,sizeof(t)); t.tm_year = y-1900; t.tm_mon = mo-1; t.tm_mday = d;
 	t.tm_hour = h; t.tm_min = mi; t.tm_sec = s; t.tm_isdst = -1;
@@ -3266,10 +3292,11 @@ static void MODERNsnapshotfind (char *latest, char *oldest, time_t *latesttime, 
 {
 	WIN32_FIND_DATAA ff;
 	HANDLE h;
-	char key[40], prefix[48], pattern[MAX_PATH+1];
+	char key[MODERN_SNAPSHOT_MAPMAX+1], prefix[MODERN_SNAPSHOT_MAPMAX+8];
+	char pattern[MODERN_SNAPSHOT_PATH], name[MODERN_SNAPSHOT_PATH];
 	time_t t;
 	MODERNsnapshotmapkey(key); sprintf(prefix,"%s_",key);
-	sprintf(pattern,"snapshots\\%s*.vxl",prefix);
+	sprintf(name,"%s*.vxl",prefix); MODERNsnapshotfile(pattern,name);
 	latest[0] = oldest[0] = 0; *latesttime = 0; *count = 0;
 	h = FindFirstFileA(pattern,&ff);
 	if (h == INVALID_HANDLE_VALUE) return;
@@ -3287,17 +3314,18 @@ static void MODERNsnapshotfind (char *latest, char *oldest, time_t *latesttime, 
 
 static void MODERNsnapshotrefresh ()
 {
-	char latest[MAX_PATH+1], oldest[MAX_PATH+1], path[MAX_PATH+1];
+	char latest[MAX_PATH+1], oldest[MAX_PATH+1];
+	char path[MODERN_SNAPSHOT_PATH];
 	time_t t;
 	long count;
 	for(;;)
 	{
 		MODERNsnapshotfind(latest,oldest,&t,&count);
 		if (count <= MODERN_SNAPSHOT_KEEP) break;
-		sprintf(path,"snapshots\\%s",oldest);
+		MODERNsnapshotfile(path,oldest);
 		if (!DeleteFileA(path)) break; //never loop forever on a locked file
 	}
-	if (latest[0]) sprintf(MODERNsnapshotlatest,"snapshots\\%s",latest);
+	if (latest[0]) MODERNsnapshotfile(MODERNsnapshotlatest,latest);
 	else MODERNsnapshotlatest[0] = 0;
 	MODERNsnapshotlatesttime = t;
 }
@@ -3324,28 +3352,31 @@ done:
 
 static long MODERNsnapshotsave ()
 {
-	char key[40], stamp[32], tmp[MAX_PATH+1], dest[MAX_PATH+1];
+	char key[MODERN_SNAPSHOT_MAPMAX+1], stamp[32], name[MODERN_SNAPSHOT_PATH];
+	char tmp[MODERN_SNAPSHOT_PATH], dest[MODERN_SNAPSHOT_PATH];
 	char latest[MAX_PATH+1], oldest[MAX_PATH+1];
 	struct tm *lt;
 	time_t now, latesttime;
 	long count, suffix;
-	CreateDirectoryA("snapshots",NULL);
+	CreateDirectoryA(MODERNsnapshotfolder(),NULL);
 	MODERNsnapshotmapkey(key);
-	sprintf(tmp,"snapshots\\_tmp_%lu.vxl",(unsigned long)GetCurrentProcessId());
+	sprintf(name,"_tmp_%lu.vxl",(unsigned long)GetCurrentProcessId());
+	MODERNsnapshotfile(tmp,name);
 	if (!savevxl(tmp,&ipos,&istr,&ihei,&ifor)) goto fail;
 
 	MODERNsnapshotfind(latest,oldest,&latesttime,&count);
 	if (latest[0])
 	{
-		sprintf(dest,"snapshots\\%s",latest);
+		MODERNsnapshotfile(dest,latest);
 		if (MODERNsnapshotmatch(tmp,dest)) { DeleteFileA(tmp); return(0); } //unchanged map: keep history clean
 	}
 	now = time(NULL); lt = localtime(&now);
 	if ((!lt) || (!strftime(stamp,sizeof(stamp),"%Y-%m-%d_%H-%M-%S",lt))) goto fail;
 	for(suffix=0;suffix<100;suffix++)
 	{
-		if (!suffix) sprintf(dest,"snapshots\\%s_%s.vxl",key,stamp);
-		else sprintf(dest,"snapshots\\%s_%s_%02ld.vxl",key,stamp,suffix);
+		if (!suffix) sprintf(name,"%s_%s.vxl",key,stamp);
+		else sprintf(name,"%s_%s_%02ld.vxl",key,stamp,suffix);
+		MODERNsnapshotfile(dest,name);
 		if (GetFileAttributesA(dest) == INVALID_FILE_ATTRIBUTES) break;
 	}
 	if (suffix >= 100) goto fail;

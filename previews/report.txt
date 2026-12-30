@@ -1,9 +1,9 @@
 mapgen report - six Chernobyl land uses + orthogonalized drawn road graph
 seed: 12345
-height z: min=50 max=255; land z: min=50 max=255; maximum land altitude=205
+height z: min=49 max=255; land z: min=49 max=254; maximum land altitude=206
 marsh water: drawn=816939 columns (19.48%), remaining after roads=816939; type=marsh only, sea/river/delta=0
-mountain: 398705 columns (9.51%); plateau: 100457 columns (2.40%), z=50..50 (target 50..50)
-scattered snow columns at altitude >=200: 26606
+mountain: 398705 columns (9.51%); plateau: 100457 columns (2.40%), z=49..58 (target 50..50 outside road terraces)
+scattered snow columns at altitude >=200: 26973
 VXL color alpha: 128; baked lighting: none
 biome plains      : 2306938 columns (55.0%), base land z=75..254
 biome mountain    : 298248 columns (7.1%), base land z=50..180
@@ -12,17 +12,19 @@ biome marsh banks : 671722 columns (16.0%), base land z=228..254
 biome marsh water : 816939 columns (19.5%), base land z=255..255
 heightmap.csv: 4194304 rows (debug only; client reads map.vxl; Calc row limit is 1048576)
 Chernobyl land use: six provisional domains; shore fade=32..128; military flattening only inside drawn heights
-zone village   : domain=312086 columns, flat core=121638, target z=232, base z=232..232, final z=216..239, base/final max step=0/16, non-target final=5110
-zone flooded   : domain=739468 columns, flat core=11336, target z=254, base z=254..254, final z=254..254, base/final max step=0/0, non-target final=0
-zone urban     : domain=313676 columns, flat core=103303, target z=224, base z=224..224, final z=164..233, base/final max step=0/60, non-target final=7565
-zone freight   : domain=227247 columns, flat core=99184, target z=214, base z=214..214, final z=167..223, base/final max step=0/47, non-target final=7774
-zone industrial: domain=339537 columns, flat core=128253, target z=226, base z=226..226, final z=189..226, base/final max step=0/37, non-target final=4009
-zone military  : domain=326680 columns, flat core=132217, target z=50, base z=50..50, final z=50..59, base/final max step=0/9, non-target final=457
+zone village   : domain=312086 columns, flat core=121638, target z=232, base z=232..232, final z=210..239, base/final max step=0/22, non-target final=43346
+zone flooded   : domain=739468 columns, flat core=11336, target z=254, base z=254..254, final z=230..254, base/final max step=0/24, non-target final=1683
+zone urban     : domain=313676 columns, flat core=103303, target z=224, base z=224..224, final z=158..233, base/final max step=0/66, non-target final=43504
+zone freight   : domain=227247 columns, flat core=99184, target z=214, base z=214..214, final z=117..225, base/final max step=0/97, non-target final=38314
+zone industrial: domain=339537 columns, flat core=128253, target z=226, base z=226..226, final z=186..226, base/final max step=0/40, non-target final=21717
+zone military  : domain=326680 columns, flat core=132217, target z=50, base z=50..50, final z=50..59, base/final max step=0/9, non-target final=4930
 flooded-city fringe: land columns=277352; flooded-domain water columns=304025 (validated water palette unchanged)
-roads: 0/56 drawn graph edges replaced on orthogonal coarse grid, nodes=46, spacing=64, offset=32
+roads: 56/56 drawn graph edges replaced on orthogonal coarse grid, nodes=46, spacing=64, offset=32
 grid intersections=29; shared-height conflicts=0; routing errors=0; max deviation=143 blocks; bends=39; shared non-node cells=2; height pads=0; fixed-height bridges=0
-road columns: ground=115617 viaduct=0 tunnel=12666 embankment=124812 flooded-water=8532 total=261627
-road width: 14.0 blocks; center recess=0; max road altitude=205
+road columns: ground/terraced=240429 viaduct=0 tunnel=12666 embankment=0 flooded-water=8532 total=261627; former embankments terraced=124812
+road width: 14.0 blocks; shoulder recess target=1; max road altitude=205
+road terraces: radius=42 columns=1011375 changed=961331 protected-relief columns=32866; terrain delta z=-101..31
+road shoulders: pairs=31886, recess z=1..9 blocks, errors below 1=0 (tunnels/water excluded)
 roadside color: dusty #4F4C43, distances 12..42; full/blend columns=418331/905481
 profile solver: multi-source Lipschitz envelopes (Dijkstra+BFS), continuous max step=0.125000000; integer fallback=0
 road max rise per 8 blocks=1 (limit 1), pair violations=0, reported grade=0.125000
@@ -30,17 +32,17 @@ flooded approaches: land ramp columns=105078, submerged water columns=8532, max 
 deep-water exact-color errors=0; tunnel clearance=9, errors=0
 relief-following road columns=14290 (allowed); protected mask errors=0; non-road plateau flatness errors=0
 road profile village   : centers=2213, mean |z-desired|=2.16, max=17.00 blocks
-building plots village   : columns=111352, z=232..232, max adjacent step=0 (roads excluded, no pads)
+building plots village   : columns=111352, z=210..238, max adjacent step=22 (roads excluded; road terraces included)
 road profile flooded   : centers=2829, mean |z-desired|=13.78, max=63.00 blocks
-building plots flooded   : columns=11336, z=254..254, max adjacent step=0 (roads excluded, no pads)
+building plots flooded   : columns=11336, z=230..254, max adjacent step=24 (roads excluded; road terraces included)
 road profile urban     : centers=1694, mean |z-desired|=15.95, max=62.00 blocks
-building plots urban     : columns=92709, z=224..224, max adjacent step=0 (roads excluded, no pads)
+building plots urban     : columns=92709, z=158..232, max adjacent step=66 (roads excluded; road terraces included)
 road profile freight   : centers=1394, mean |z-desired|=28.42, max=92.00 blocks
-building plots freight   : columns=90645, z=214..214, max adjacent step=0 (roads excluded, no pads)
+building plots freight   : columns=90645, z=117..225, max adjacent step=97 (roads excluded; road terraces included)
 road profile industrial: centers=1390, mean |z-desired|=28.66, max=59.00 blocks
-building plots industrial: columns=124244, z=226..226, max adjacent step=0 (roads excluded, no pads)
+building plots industrial: columns=124244, z=186..226, max adjacent step=40 (roads excluded; road terraces included)
 road profile military  : centers=928, mean |z-desired|=26.89, max=60.00 blocks
-building plots military  : columns=126457, z=50..50, max adjacent step=0 (roads excluded, no pads)
+building plots military  : columns=126457, z=50..58, max adjacent step=8 (roads excluded; road terraces included)
 road connectivity: largest component=261627/261627 columns (100.00%), components=1
 undergrounds: disabled, replacement assets pending from Simon
-total time: 8.2s
+total time: 8.1s

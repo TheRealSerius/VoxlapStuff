@@ -21,6 +21,7 @@ extern void stopdc ();
 extern void ddflip2gdi ();
 extern void setalwaysactive (long);
 extern void setacquire (long mouse, long kbd);
+extern void setmousecaptive (long captive); //MODERN: clip/hide cursor inside the editor
 extern void smartsleep (long timeoutms);
 extern long canrender ();
 extern long ddrawuseemulation;
@@ -93,4 +94,5 @@ extern void setmouseout (void (*)(long, long), long, long);
 extern void readklock (double *);
 
 #endif
+
 

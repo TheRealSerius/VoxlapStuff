@@ -124,6 +124,9 @@ static char *helpbuf = 0;
 
 static float fmouseymul = .008; //MODERN: non-inverted vertical look ('Y' key still toggles)
 static long paintmode = 0; //MODERN: 0 = edit mode, 1 = paint mode
+#ifdef _WIN32
+static long mousecaptive = 1; //MODERN: Esc toggles OS cursor capture inside the editor
+#endif
 static long cursormove = 0; //MODERN: 1 = edit-cursor move mode (middle-click toggle, camera frozen)
 static float fmousewheel = 0; //MODERN: mouse wheel accumulator (brush size)
 
@@ -3207,6 +3210,9 @@ void doframe ()
 	long i, j, k, l, m, x, y, z, xx, yy, zz, r, g, b, bakcol;
 	char snotbuf[max(MAX_PATH+1,256)], ch, *v;
 
+#ifdef _WIN32
+	{ static long capinit = 0; if (!capinit) { capinit = 1; setmousecaptive(mousecaptive); sprintf(message,"Mouse captured (Esc: release)"); messagetimeout = totclk+4000; } }
+#endif
 	startdirectdraw(&frameplace,&bytesperline,&x,&y);
 	voxsetframebuffer(frameplace,bytesperline,x,y);
 	if ((x != oxres) || (y != oyres))
@@ -5258,6 +5264,9 @@ void doframe ()
 	//if (keystatus[?]) { } //` (Look at voxel cache graphically)
 
 	obstatus = bstatus; readmouse(&fmousx,&fmousy,&fmousewheel,&bstatus);
+#ifdef _WIN32
+	if (!mousecaptive) { fmousx = fmousy = fmousewheel = 0; bstatus = 0; } //released cursor: suspend editor mouse input
+#endif
 
 	//------- MODERN BINDINGS (mouse) -------
 	if (!(helpmode&1))
@@ -5599,7 +5608,16 @@ dragfloatcurs:;
 	{
 		keystatus[0x1] = 0;
 		if (helpmode&1) helpmode = 2;
+#ifdef _WIN32
+		else
+		{
+			mousecaptive ^= 1; setmousecaptive(mousecaptive);
+			sprintf(message,mousecaptive ? "Mouse captured (Esc: release)" : "Mouse released (Esc: capture)");
+			messagetimeout = totclk+2000;
+		}
+#else
 		else { strcpy(message,"PRESS Y TO QUIT"); messagetimeout = totclk+4000; }
+#endif
 	}
 	if (keystatus[0x15]) //Y
 	{
@@ -5774,5 +5792,6 @@ long initapp (long argc, char **argv)
 #if 0
 !endif
 #endif
+
 
 

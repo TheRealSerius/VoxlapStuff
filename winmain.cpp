@@ -2792,6 +2792,39 @@ void resetkeyboard ()
 	}
 }
 
+//MODERN: optional mouse capture for editors. DirectInput stays non-exclusive;
+//ClipCursor confines the OS cursor while relative mouse input keeps working.
+static long mouse_captive = -1, mainwindowactive = 1, cursorhidden = -1; //-1: legacy shared behavior; 0/1: explicit editor capture
+static void applymousecapture ()
+{
+	if ((mouse_captive > 0) && ActiveApp && mainwindowactive && ghwnd)
+	{
+		RECT rc; POINT pt;
+		GetClientRect(ghwnd,&rc);
+		pt.x = rc.left; pt.y = rc.top; ClientToScreen(ghwnd,&pt);
+		rc.left = pt.x; rc.top = pt.y;
+		pt.x = rc.right; pt.y = rc.bottom; ClientToScreen(ghwnd,&pt);
+		rc.right = pt.x-1; rc.bottom = pt.y-1;
+		ClipCursor(&rc);
+		if (cursorhidden != 1) { while (ShowCursor(FALSE) >= 0) {} cursorhidden = 1; }
+	}
+	else if (mouse_captive >= 0)
+	{
+		ClipCursor(NULL); //also releases capture for dialogs, Alt-Tab and shutdown
+		if (cursorhidden != 0)
+		{
+			while (ShowCursor(TRUE) < 0) {}
+			SetCursor(LoadCursor(0,IDC_ARROW)); cursorhidden = 0;
+		}
+	}
+}
+
+void setmousecaptive (long captive)
+{
+	mouse_captive = (captive != 0);
+	applymousecapture();
+}
+
 #ifdef NOINPUT
 long mouse_acquire = 0;
 #else
@@ -4548,9 +4581,12 @@ long CALLBACK WindowProc (HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
 #ifndef NOINPUT
 			gkillbstatus = 1;
 #endif
+			applymousecapture();
 			break;
 
 		case WM_ACTIVATE:
+			mainwindowactive = (LOWORD(wParam) != WA_INACTIVE);
+			applymousecapture(); //modal dialogs temporarily release the cursor
 			//ActiveApp = LOWORD(wParam); //((wParam&65535) != WA_INACTIVE);
 #ifndef NOINPUT
 			if (gpMouse) { if (ActiveApp && mouse_acquire) { gpMouse->Acquire(); gbstatus = 0; } else gpMouse->Unacquire(); }
@@ -4570,6 +4606,10 @@ long CALLBACK WindowProc (HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
 #ifndef NODRAW
 			if (!fullscreen) nextpage();
 #endif
+			break;
+
+		case WM_MOVE:
+			applymousecapture(); //keep the clip rectangle aligned after moving the window
 			break;
 
 		case WM_SIZE:
@@ -4642,6 +4682,7 @@ long CALLBACK WindowProc (HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
 			if (gpMouse) { if (ActiveApp && mouse_acquire) { gpMouse->Acquire(); gbstatus = 0; } else gpMouse->Unacquire(); }
 			if (gpKeyboard) { if (ActiveApp && kbd_acquire) { gpKeyboard->Acquire(); resetkeyboard(); } else gpKeyboard->Unacquire(); }
 #endif
+			applymousecapture(); //recompute the client rectangle after a resize/minimize
 			break;
 		case WM_KEYDOWN:
 #ifdef NOINPUT
@@ -4712,10 +4753,14 @@ long CALLBACK WindowProc (HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
 		case WM_NCPAINT: if (fullscreen) return(0); break; //don't redraw window frame - flicker bug?
 #endif
 		case WM_SETCURSOR:
-			//MODERN: hide the arrow over the game area (mouse is now non-exclusive)
-			if ((!fullscreen) && (LOWORD(lParam) == HTCLIENT)) { SetCursor(0); return(TRUE); }
+			//MODERN: hide the arrow only while capture is active; Esc restores it.
+			if ((LOWORD(lParam) == HTCLIENT) &&
+				(((mouse_captive < 0) && (!fullscreen)) || //legacy shared behavior
+				((mouse_captive > 0) && ActiveApp && mainwindowactive)))
+				{ SetCursor(0); return(TRUE); }
 			break;
 		case WM_CLOSE:
+			setmousecaptive(0); //never leave the desktop cursor clipped after shutdown
 			 //FYI: Application terminates in this order:
 			 //if (keystatus[1]) Post(WM_CLOSE) //Located inside doframe
 			 //WM_CLOSE: uninitdirect* //WARNING: must be before DestroyWindow!
@@ -5037,4 +5082,5 @@ int WINAPI WinMain (HINSTANCE hinst, HINSTANCE hpinst, LPSTR cmdline, int ncmdsh
 #endif
 	return(quitparam);
 }
+
 

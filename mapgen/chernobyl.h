@@ -1,29 +1,41 @@
 #pragma once
-// Chernobyl / STALKER theme for the validated drawn layout.
-// Three flat constructible cores sit on the terrain masks: urban west,
-// industrial east of the marsh, and a freight yard in the south-east.
-// The independent orthogonal road grid crosses them without height pads.
-// Water, mountain and plateau masks are never reshaped. A shore fade preserves
-// the gentle 1/8 coastal profile; only the urban land fringe takes silt colors.
+// Chernobyl / STALKER land use for the validated drawn terrain masks.
+// Six provisional domains: SW village, central flooded city, E/SE emerged
+// city, freight north of that city, NW industry and a military camp on the
+// NE heights. Constructible cores stay flat outside the road carriageway.
+// Water and the drawn mask boundaries are preserved. Only the military domain
+// may flatten terrain inside the existing mountain/plateau masks.
 
 #define CHERNOBYL_ZONE_NONE 0
-#define CHERNOBYL_ZONE_URBAN 1
-#define CHERNOBYL_ZONE_INDUSTRIAL 2
-#define CHERNOBYL_ZONE_FREIGHT 3
-#define CHERNOBYL_ZONE_COUNT 4
+#define CHERNOBYL_ZONE_VILLAGE 1
+#define CHERNOBYL_ZONE_FLOODED 2
+#define CHERNOBYL_ZONE_URBAN 3
+#define CHERNOBYL_ZONE_FREIGHT 4
+#define CHERNOBYL_ZONE_INDUSTRIAL 5
+#define CHERNOBYL_ZONE_MILITARY 6
+#define CHERNOBYL_ZONE_COUNT 7
 
 static unsigned char *CHERNOBYL_ZONE = NULL;
 static unsigned char *CHERNOBYL_CORE = NULL;
-static float *CHERNOBYL_W_URBAN = NULL;
-static float *CHERNOBYL_W_INDUSTRIAL = NULL;
-static float *CHERNOBYL_W_FREIGHT = NULL;
+static float *CHERNOBYL_W[CHERNOBYL_ZONE_COUNT] = { NULL };
 static float *CHERNOBYL_FLAT = NULL;
 
-// Fixed elevations keep seeds comparable. Values sit near the middle of the
-// original relief in each core, limiting both cuts and fills at the transitions.
-static const int CHERNOBYL_TARGET_Z[CHERNOBYL_ZONE_COUNT] = { 254, 224, 222, 227 };
+// cx, cy, rx, ry, noise phase. Positions are provisional and easy to tune.
+static const double CHERNOBYL_DOMAINS[CHERNOBYL_ZONE_COUNT][5] = {
+    { 0, 0, 1, 1, 0 },
+    { 360, 1560, 360, 300, 41.7 },   // south-west village
+    { 820, 1080, 480, 570, 61.7 },   // central flooded city
+    { 1490, 1370, 370, 340, 67.3 },  // east/south-east emerged city
+    { 1430, 930, 380, 230, 73.9 },   // freight, north of emerged city
+    { 480, 470, 400, 310, 79.1 },    // north-west industrial zone
+    { 1580, 250, 430, 270, 83.5 }    // military camp on the heights
+};
+
+static const int CHERNOBYL_TARGET_Z[CHERNOBYL_ZONE_COUNT] = {
+    254, 232, 254, 224, 214, 226, 50
+};
 static const char *CHERNOBYL_ZONE_NAMES[CHERNOBYL_ZONE_COUNT] = {
-    "none", "urban", "industrial", "freight"
+    "none", "village", "flooded", "urban", "freight", "industrial", "military"
 };
 static int CHERNOBYL_BASE_MIN[CHERNOBYL_ZONE_COUNT];
 static int CHERNOBYL_BASE_MAX[CHERNOBYL_ZONE_COUNT];
@@ -34,13 +46,13 @@ static void chernobyl_init() {
     const int N = VSID * VSID;
     CHERNOBYL_ZONE = (unsigned char *)calloc(N, 1);
     CHERNOBYL_CORE = (unsigned char *)calloc(N, 1);
-    CHERNOBYL_W_URBAN = (float *)malloc(sizeof(float) * N);
-    CHERNOBYL_W_INDUSTRIAL = (float *)malloc(sizeof(float) * N);
-    CHERNOBYL_W_FREIGHT = (float *)malloc(sizeof(float) * N);
     CHERNOBYL_FLAT = (float *)malloc(sizeof(float) * N);
-    if (!CHERNOBYL_ZONE || !CHERNOBYL_CORE || !CHERNOBYL_W_URBAN ||
-        !CHERNOBYL_W_INDUSTRIAL || !CHERNOBYL_W_FREIGHT || !CHERNOBYL_FLAT) {
+    if (!CHERNOBYL_ZONE || !CHERNOBYL_CORE || !CHERNOBYL_FLAT) {
         fprintf(stderr, "chernobyl: out of memory\n"); exit(1);
+    }
+    for (int z = 1; z < CHERNOBYL_ZONE_COUNT; z++) {
+        CHERNOBYL_W[z] = (float *)malloc(sizeof(float) * N);
+        if (!CHERNOBYL_W[z]) { fprintf(stderr, "chernobyl: out of memory\n"); exit(1); }
     }
     for (int z = 0; z < CHERNOBYL_ZONE_COUNT; z++) {
         CHERNOBYL_BASE_MIN[z] = 256; CHERNOBYL_BASE_MAX[z] = 0;
@@ -60,83 +72,105 @@ static double chernobyl_domain_weight(int x, int y, double cx, double cy,
 
 static void chernobyl_evaluate(int i, int x, int y, bool water,
                                bool mountain, bool plateau) {
-    // Theme centers retained from the Chernobyl proposal; road geometry no
-    // longer depends on the old drawn nodes or polylines.
-    const double urban = chernobyl_domain_weight(x, y, 600, 760, 460, 520, 61.7);
-    const double industrial = chernobyl_domain_weight(x, y, 1400, 1320, 360, 360, 67.3);
-    const double freight = chernobyl_domain_weight(x, y, 1500, 1740, 470, 220, 73.9);
-    CHERNOBYL_W_URBAN[i] = (float)urban;
-    CHERNOBYL_W_INDUSTRIAL[i] = (float)industrial;
-    CHERNOBYL_W_FREIGHT[i] = (float)freight;
-
     int zone = CHERNOBYL_ZONE_NONE;
     double best = 0.0;
-    if (urban > best) { best = urban; zone = CHERNOBYL_ZONE_URBAN; }
-    if (industrial > best) { best = industrial; zone = CHERNOBYL_ZONE_INDUSTRIAL; }
-    if (freight > best) { best = freight; zone = CHERNOBYL_ZONE_FREIGHT; }
+    for (int z = 1; z < CHERNOBYL_ZONE_COUNT; z++) {
+        const double *d = CHERNOBYL_DOMAINS[z];
+        double w = chernobyl_domain_weight(x, y, d[0], d[1], d[2], d[3], d[4]);
+        const bool allowed = z == CHERNOBYL_ZONE_MILITARY
+            ? ((mountain || plateau) && !water)
+            : (!(mountain || plateau) && (z == CHERNOBYL_ZONE_FLOODED || !water));
+        if (!allowed) w = 0.0;
+        CHERNOBYL_W[z][i] = (float)w;
+        if (w > best) { best = w; zone = z; }
+    }
     if (best < 0.0001) zone = CHERNOBYL_ZONE_NONE;
     CHERNOBYL_ZONE[i] = (unsigned char)zone;
 
-    // No flattening at the waterline: full strength starts 128 blocks inland.
+    // No flattening at the waterline. The military camp alone may level a
+    // constructible core inside the existing high-ground masks, at z=50.
     const double shore = smoothstep(((double)DIST_WATER[i] - 32.0) / 96.0);
-    const double flat = (water || mountain || plateau || zone == CHERNOBYL_ZONE_NONE)
-                      ? 0.0 : best * shore;
+    double flat = 0.0;
+    if (!water && zone != CHERNOBYL_ZONE_NONE) {
+        if (zone == CHERNOBYL_ZONE_MILITARY)
+            flat = (mountain || plateau) ? best : 0.0;
+        else if (!mountain && !plateau)
+            flat = best * shore;
+    }
     CHERNOBYL_FLAT[i] = (float)flat;
     CHERNOBYL_CORE[i] = flat >= 0.999 ? (unsigned char)zone : CHERNOBYL_ZONE_NONE;
 }
 
 static double chernobyl_max_weight(int i) {
-    return std::max((double)CHERNOBYL_W_URBAN[i],
-           std::max((double)CHERNOBYL_W_INDUSTRIAL[i], (double)CHERNOBYL_W_FREIGHT[i]));
+    double best = 0.0;
+    for (int z = 1; z < CHERNOBYL_ZONE_COUNT; z++)
+        best = std::max(best, (double)CHERNOBYL_W[z][i]);
+    return best;
 }
 
 static double chernobyl_target_z(int i) {
     const int zone = CHERNOBYL_ZONE[i];
     if (zone == CHERNOBYL_ZONE_NONE) return Z_LAND_MAX;
-    const double u = CHERNOBYL_W_URBAN[i];
-    const double n = CHERNOBYL_W_INDUSTRIAL[i];
-    const double f = CHERNOBYL_W_FREIGHT[i];
-    const double sum = u + n + f;
-    const double best = chernobyl_max_weight(i);
-    if (sum <= 0.0 || best >= 0.999) return CHERNOBYL_TARGET_Z[zone];
-    // Only transition overlaps blend elevations; full cores remain exactly flat.
-    return (u * CHERNOBYL_TARGET_Z[CHERNOBYL_ZONE_URBAN]
-          + n * CHERNOBYL_TARGET_Z[CHERNOBYL_ZONE_INDUSTRIAL]
-          + f * CHERNOBYL_TARGET_Z[CHERNOBYL_ZONE_FREIGHT]) / sum;
+    double sum = 0.0, weighted = 0.0;
+    for (int z = 1; z < CHERNOBYL_ZONE_COUNT; z++) {
+        const double w = CHERNOBYL_W[z][i];
+        sum += w;
+        weighted += w * CHERNOBYL_TARGET_Z[z];
+    }
+    if (sum <= 0.0 || chernobyl_max_weight(i) >= 0.999) return CHERNOBYL_TARGET_Z[zone];
+    return weighted / sum;
 }
 
 // Zero on water itself: the validated #0C2318 -> #1C3A24 water is untouched.
-// On urban land, the fringe fades to silt #3B4032 over 144 blocks from shore.
+// On flooded-city land, the fringe fades to silt #3B4032 over 144 blocks.
 static double chernobyl_flood_at(int i, bool water) {
     if (water || LAYOUT_MOUNTAIN[i] || LAYOUT_PLATEAU[i]) return 0.0;
     const double shore = 1.0 - smoothstep(((double)DIST_WATER[i] - 24.0) / 144.0);
-    return clampd((double)CHERNOBYL_W_URBAN[i] * shore * 0.90, 0.0, 0.90);
+    return clampd((double)CHERNOBYL_W[CHERNOBYL_ZONE_FLOODED][i] * shore * 0.90, 0.0, 0.90);
+}
+
+static Col chernobyl_zone_color(int zone, double patch, double rust) {
+    if (zone == CHERNOBYL_ZONE_VILLAGE) {
+        Col c = mixc(col3(101, 94, 83), col3(89, 96, 68), patch * 0.45);
+        return mixc(c, col3(69, 67, 58), 0.12 + 0.08 * patch);
+    }
+    if (zone == CHERNOBYL_ZONE_FLOODED)
+        return mixc(col3(69, 67, 58), col3(59, 64, 50), 0.35 + 0.45 * patch);
+    if (zone == CHERNOBYL_ZONE_URBAN) {
+        Col c = mixc(col3(91, 88, 78), col3(111, 107, 97), patch);
+        return mixc(c, col3(69, 67, 58), 0.16 + 0.10 * patch);
+    }
+    if (zone == CHERNOBYL_ZONE_FREIGHT) {
+        Col c = mixc(col3(101, 94, 83), col3(85, 80, 73), patch);
+        return mixc(c, col3(90, 75, 58), 0.38 + 0.22 * patch);
+    }
+    if (zone == CHERNOBYL_ZONE_INDUSTRIAL) {
+        Col c = mixc(col3(85, 80, 73), col3(101, 94, 83), patch);
+        c = mixc(c, col3(90, 75, 58), smoothstep((patch - 0.52) / 0.48) * 0.48);
+        return mixc(c, col3(112, 81, 58), rust * 0.35);
+    }
+    if (zone == CHERNOBYL_ZONE_MILITARY) {
+        Col c = mixc(col3(89, 96, 68), col3(61, 71, 47), patch);
+        return mixc(c, col3(85, 80, 73), 0.22 + 0.18 * patch);
+    }
+    return col3(0, 0, 0);
 }
 
 static Col chernobyl_color(int i, int x, int y, Col base) {
-    const double u = CHERNOBYL_W_URBAN[i];
-    const double n = CHERNOBYL_W_INDUSTRIAL[i];
-    const double f = CHERNOBYL_W_FREIGHT[i];
-    const double sum = u + n + f;
+    double sum = 0.0;
+    for (int z = 1; z < CHERNOBYL_ZONE_COUNT; z++) sum += CHERNOBYL_W[z][i];
     if (sum <= 0.0001) return base;
 
     const double patch = clampd(0.5 + fbm(x / 140.0, y / 140.0, 81.2, 3) * 1.4
         + noise3d(x / 38.0, y / 38.0, 82.4, 255) * 0.25, 0.0, 1.0);
-    Col urban = mixc(col3(91, 88, 78), col3(111, 107, 97), patch); // #5B584E/#6F6B61
-    urban = mixc(urban, col3(69, 67, 58), 0.16 + 0.10 * patch);   // #45433A joints
-
-    Col industrial = mixc(col3(85, 80, 73), col3(101, 94, 83), patch); // #555049/#655E53
-    industrial = mixc(industrial, col3(90, 75, 58),
-                      smoothstep((patch - 0.52) / 0.48) * 0.48);       // #5A4B3A
     const double rust = smoothstep((noise3d(x / 24.0, y / 24.0, 88.1, 255) - 0.42) / 0.25);
-    industrial = mixc(industrial, col3(112, 81, 58), rust * 0.35);     // #70513A accents
-
-    Col freight = mixc(col3(101, 94, 83), col3(85, 80, 73), patch);
-    freight = mixc(freight, col3(90, 75, 58), 0.38 + 0.22 * patch);
-
-    Col c = col3((urban.r * u + industrial.r * n + freight.r * f) / sum,
-                 (urban.g * u + industrial.g * n + freight.g * f) / sum,
-                 (urban.b * u + industrial.b * n + freight.b * f) / sum);
+    double r = 0.0, g = 0.0, b = 0.0;
+    for (int z = 1; z < CHERNOBYL_ZONE_COUNT; z++) {
+        const double w = CHERNOBYL_W[z][i];
+        const Col c = chernobyl_zone_color(z, patch, rust);
+        r += c.r * w; g += c.g * w; b += c.b * w;
+    }
+    Col c = col3(r / sum, g / sum, b / sum);
     const double broad = fbm(x / 130.0, y / 130.0, 90.1, 3) * 5.0;
     const double detail = noise3d(x / 17.0, y / 17.0, 91.7, 255) * 3.0;
     c.r += broad + detail; c.g += broad * 0.90 + detail; c.b += broad * 0.75 + detail * 0.8;
@@ -161,16 +195,16 @@ static void chernobyl_measure_base() {
 
 static void chernobyl_report(FILE *f) {
     const int N = VSID * VSID;
-    int domainCount[CHERNOBYL_ZONE_COUNT] = { 0, 0, 0, 0 };
+    int domainCount[CHERNOBYL_ZONE_COUNT] = { 0 };
     int finalMin[CHERNOBYL_ZONE_COUNT], finalMax[CHERNOBYL_ZONE_COUNT];
-    int finalStep[CHERNOBYL_ZONE_COUNT] = { 0, 0, 0, 0 };
-    int adjusted[CHERNOBYL_ZONE_COUNT] = { 0, 0, 0, 0 };
-    int floodedLand = 0, urbanWater = 0;
+    int finalStep[CHERNOBYL_ZONE_COUNT] = { 0 };
+    int adjusted[CHERNOBYL_ZONE_COUNT] = { 0 };
+    int floodedLand = 0, floodedWater = 0;
     for (int z = 0; z < CHERNOBYL_ZONE_COUNT; z++) { finalMin[z] = 256; finalMax[z] = 0; }
     for (int i = 0; i < N; i++) {
         const int zone = CHERNOBYL_ZONE[i];
         if (zone != CHERNOBYL_ZONE_NONE) domainCount[zone]++;
-        if (WATER[i] && CHERNOBYL_W_URBAN[i] > 0.20F) urbanWater++;
+        if (WATER[i] && CHERNOBYL_W[CHERNOBYL_ZONE_FLOODED][i] > 0.20F) floodedWater++;
         if (!WATER[i] && chernobyl_flood_at(i, false) > 0.05) floodedLand++;
         const int core = CHERNOBYL_CORE[i];
         if (core == CHERNOBYL_ZONE_NONE) continue;
@@ -183,13 +217,13 @@ static void chernobyl_report(FILE *f) {
         if (y + 1 < VSID && CHERNOBYL_CORE[i + VSID] == core)
             finalStep[core] = std::max(finalStep[core], abs(H[i] - H[i + VSID]));
     }
-    fprintf(f, "Chernobyl theme: flat cores use fixed targets; shore fade=32..128 blocks; water/mountain/plateau excluded\n");
-    for (int z = CHERNOBYL_ZONE_URBAN; z <= CHERNOBYL_ZONE_FREIGHT; z++) {
-        fprintf(f, "zone %-10s: domain=%d columns, flat core=%d, target z=%d, base z=%d..%d, final z=%d..%d, base/final max step=%d/%d, road-pad adjusted=%d\n",
+    fprintf(f, "Chernobyl land use: six provisional domains; shore fade=32..128; military flattening only inside drawn heights\n");
+    for (int z = CHERNOBYL_ZONE_VILLAGE; z <= CHERNOBYL_ZONE_MILITARY; z++) {
+        fprintf(f, "zone %-10s: domain=%d columns, flat core=%d, target z=%d, base z=%d..%d, final z=%d..%d, base/final max step=%d/%d, non-target final=%d\n",
                 CHERNOBYL_ZONE_NAMES[z], domainCount[z], CHERNOBYL_CORE_COUNT[z],
                 CHERNOBYL_TARGET_Z[z], CHERNOBYL_BASE_MIN[z], CHERNOBYL_BASE_MAX[z],
                 finalMin[z], finalMax[z], CHERNOBYL_BASE_STEP[z], finalStep[z], adjusted[z]);
     }
-    fprintf(f, "flooded urban fringe: land columns=%d; urban-envelope water columns=%d (validated water palette unchanged)\n",
-            floodedLand, urbanWater);
+    fprintf(f, "flooded-city fringe: land columns=%d; flooded-domain water columns=%d (validated water palette unchanged)\n",
+            floodedLand, floodedWater);
 }

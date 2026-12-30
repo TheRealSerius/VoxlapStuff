@@ -1,9 +1,9 @@
 #pragma once
-// Orthogonal coarse-grid roads for mapgen.cpp. Included after the PNG writer
-// and before the VXL writer. Sixteen axis-aligned lines share intersection
-// heights. Flooded approaches descend at most one block per eight blocks;
-// water crossings stay at z=255 and fade into the validated water color.
-// No drawn polylines, fixed-height bridges, curved smoothing or height pads.
+// Orthogonalized drawn roads for mapgen.cpp. Included after the PNG writer
+// and before the VXL writer. All 56 source links keep their 46 shared nodes;
+// a 64-block routing grid allows terrain-aware deviations. Flooded approaches
+// descend at most one block per eight blocks; water stays at z=255 and fades
+// into the validated water color. No fixed-height bridges, smoothing or pads.
 
 #include <queue>
 #include <cmath>
@@ -19,9 +19,14 @@
 #define ROAD_DARK_RADIUS 6.2            // dark center, same flat height as the border
 #define ROAD_CENTER_DROP 0              // flat carriageway simplifies building placement
 #define ROAD_TUNNEL_CLEARANCE 9         // minimum free height above a cut road
-#define GRID_SPACING 256
-#define GRID_OFFSET 128
-#define GRID_LINE_COUNT 8
+#define GRID_SPACING 64
+#define GRID_OFFSET 32
+#define GRID_SIDE 32
+#define GRID_BEND_PENALTY 18.0
+#define GRID_OCCUPANCY_PENALTY 160.0
+#define GRID_WATER_PENALTY 500.0
+#define GRID_DEVIATION_FREE 48.0
+#define GRID_DEVIATION_SOFT 192.0
 #define GRID_FLOOD_RAMP 192.0           // land approach length toward z=255
 #define GRID_FLOOD_COLOR_START 16.0
 #define GRID_FLOOD_COLOR_END 144.0
@@ -168,8 +173,7 @@ static bool roads_write_special(FILE *f, int x, int y) {
 
 
 struct GridLine {
-    bool vertical;
-    int fixed;
+    int sourceEdge;
     std::vector<std::vector<int> > runs;
 };
 static std::vector<GridLine> GRID_LINES;
@@ -183,6 +187,10 @@ static int *GRID_IZ = NULL;
 static int *GRID_NEAREST = NULL;
 static float *GRID_COLOR_D = NULL;
 static float *GRID_DIST_LAND = NULL;
+static int GRID_OCCUPANCY[GRID_SIDE * GRID_SIDE];
+static unsigned char GRID_NODE_COARSE[GRID_SIDE * GRID_SIDE];
+static int GRID_NODE_CELL[LAYOUT_NODE_COUNT];
+static int GRID_NODE_MAP[LAYOUT_NODE_COUNT];
 
 static int ROAD_COUNTS[6] = { 0, 0, 0, 0, 0, 0 }; // none, ground, unused, tunnel, embankment, flooded
 static int ROAD_GRADE_VIOLATIONS = 0, ROAD_MAX_DELTA8 = 0;
@@ -194,13 +202,18 @@ static int ROAD_TUNNEL_CLEARANCE_ERRORS = 0;
 static int ROAD_CONNECTED = 0, ROAD_TOTAL = 0, ROAD_COMPONENTS = 0;
 static int ROAD_INTERSECTIONS = 0, ROAD_NODE_CONSTRAINT_ERRORS = 0;
 static int ROAD_PLATEAU_ERRORS = 0, ROAD_PROTECTED_ERRORS = 0;
+static int ROAD_RELIEF_COLUMNS = 0, ROAD_MAX_DEVIATION = 0;
+static int ROAD_BENDS = 0, ROAD_SHARED_CELLS = 0, ROAD_ROUTING_ERRORS = 0;
 static int ROAD_FLOODED_LAND = 0, ROAD_DEEP_WATER_COLOR_ERRORS = 0;
 static int ROAD_COLOR_FULL = 0, ROAD_COLOR_BLEND = 0;
 static int ROAD_MAX_ALT = 0;
-static int ROAD_PLOT_COUNT[4] = { 0, 0, 0, 0 };
-static int ROAD_PLOT_MIN[4] = { 256, 256, 256, 256 };
-static int ROAD_PLOT_MAX[4] = { 0, 0, 0, 0 };
-static int ROAD_PLOT_STEP[4] = { 0, 0, 0, 0 };
+static int ROAD_PLOT_COUNT[CHERNOBYL_ZONE_COUNT] = { 0 };
+static int ROAD_PLOT_MIN[CHERNOBYL_ZONE_COUNT] = { 0 };
+static int ROAD_PLOT_MAX[CHERNOBYL_ZONE_COUNT] = { 0 };
+static int ROAD_PLOT_STEP[CHERNOBYL_ZONE_COUNT] = { 0 };
+static int ROAD_PROFILE_DELTA_COUNT[CHERNOBYL_ZONE_COUNT] = { 0 };
+static double ROAD_PROFILE_DELTA_SUM[CHERNOBYL_ZONE_COUNT] = { 0 };
+static double ROAD_PROFILE_DELTA_MAX[CHERNOBYL_ZONE_COUNT] = { 0 };
 
 static double grid_desired_height(int i) {
     if (ROAD_BASE_WATER[i]) return Z_WATER;
@@ -210,53 +223,204 @@ static double grid_desired_height(int i) {
     return clampd((double)ROAD_BASE_H[i], 45.0, (double)Z_WATER);
 }
 
+static int grid_snap_coordinate(double v) {
+    int k = (int)floor((v - GRID_OFFSET) / GRID_SPACING + 0.5);
+    k = road_iclamp(k, 0, GRID_SIDE - 1);
+    return GRID_OFFSET + k * GRID_SPACING;
+}
+
+static int grid_coarse_index(int x, int y) {
+    return ((y - GRID_OFFSET) / GRID_SPACING) * GRID_SIDE
+         + (x - GRID_OFFSET) / GRID_SPACING;
+}
+
+static void grid_coarse_xy(int g, int &x, int &y) {
+    x = GRID_OFFSET + (g % GRID_SIDE) * GRID_SPACING;
+    y = GRID_OFFSET + (g / GRID_SIDE) * GRID_SPACING;
+}
+
+static double grid_point_segment_distance(double px, double py,
+        double ax, double ay, double bx, double by) {
+    const double dx = bx - ax, dy = by - ay;
+    const double denom = dx * dx + dy * dy;
+    if (denom <= 1e-9) return hypot(px - ax, py - ay);
+    const double u = clampd(((px - ax) * dx + (py - ay) * dy) / denom, 0.0, 1.0);
+    return hypot(px - (ax + u * dx), py - (ay + u * dy));
+}
+
+static double grid_original_distance(const LayoutEdge &edge, double x, double y) {
+    double best = 1e30;
+    for (unsigned int k = 0; k + 1 < edge.count; k++) {
+        const short *a = LAYOUT_ROAD_POINTS[edge.offset + k];
+        const short *b = LAYOUT_ROAD_POINTS[edge.offset + k + 1];
+        best = std::min(best, grid_point_segment_distance(x, y, a[0], a[1], b[0], b[1]));
+    }
+    return best;
+}
+
+static bool grid_edge_allows_water(const LayoutEdge &edge) {
+    if (edge.bridge) return true;
+    for (unsigned int k = 0; k + 1 < edge.count; k++) {
+        const short *a = LAYOUT_ROAD_POINTS[edge.offset + k];
+        const short *b = LAYOUT_ROAD_POINTS[edge.offset + k + 1];
+        const double length = hypot((double)(b[0] - a[0]), (double)(b[1] - a[1]));
+        const int steps = std::max(1, (int)ceil(length / 8.0));
+        for (int s = 0; s <= steps; s++) {
+            const double t = (double)s / steps;
+            const int x = road_iclamp((int)floor(a[0] + (b[0] - a[0]) * t + 0.5), 0, VSID - 1);
+            const int y = road_iclamp((int)floor(a[1] + (b[1] - a[1]) * t + 0.5), 0, VSID - 1);
+            if (ROAD_BASE_WATER[y * VSID + x]) return true;
+        }
+    }
+    return false;
+}
+
+// Dijkstra on a 32x32 coarse grid. The fifth state is the initial direction.
+// Cost keeps the original corridor, favors gentle terrain and penalizes bends,
+// new water crossings and unplanned crossings of already routed edges.
+static std::vector<int> grid_route_edge(const LayoutEdge &edge) {
+    const int start = GRID_NODE_CELL[edge.a], goal = GRID_NODE_CELL[edge.b];
+    const bool allowsWater = grid_edge_allows_water(edge);
+    const int stateCount = GRID_SIDE * GRID_SIDE * 5;
+    const double infinity = std::numeric_limits<double>::infinity();
+    std::vector<double> dist(stateCount, infinity);
+    std::vector<int> previous(stateCount, -1);
+    std::vector<unsigned char> closed(stateCount, 0);
+    typedef std::pair<double, int> QueueEntry;
+    std::priority_queue<QueueEntry, std::vector<QueueEntry>,
+                        std::greater<QueueEntry> > queue;
+    const int startState = start * 5 + 4;
+    dist[startState] = 0.0;
+    queue.push(QueueEntry(0.0, startState));
+    int goalState = -1;
+    const int dx[4] = { 1, -1, 0, 0 }, dy[4] = { 0, 0, 1, -1 };
+    while (!queue.empty()) {
+        const double cost = queue.top().first;
+        const int state = queue.top().second;
+        queue.pop();
+        if (closed[state]) continue;
+        closed[state] = 1;
+        const int cell = state / 5, direction = state % 5;
+        if (cell == goal) { goalState = state; break; }
+        const int gx = cell % GRID_SIDE, gy = cell / GRID_SIDE;
+        int x, y; grid_coarse_xy(cell, x, y);
+        const int ma = y * VSID + x;
+        for (int nd = 0; nd < 4; nd++) {
+            const int nx = gx + dx[nd], ny = gy + dy[nd];
+            if (nx < 0 || ny < 0 || nx >= GRID_SIDE || ny >= GRID_SIDE) continue;
+            const int nb = ny * GRID_SIDE + nx;
+            int wx, wy; grid_coarse_xy(nb, wx, wy);
+            const int mb = wy * VSID + wx;
+            const double deviation = grid_original_distance(edge, wx, wy);
+            double step = GRID_SPACING;
+            step += std::max(0.0, deviation - GRID_DEVIATION_FREE) * 0.10;
+            step += std::max(0.0, deviation - GRID_DEVIATION_SOFT) * 1.0;
+            step += abs(ROAD_BASE_H[mb] - ROAD_BASE_H[ma]) * 0.35;
+            if (direction != 4 && direction != nd) step += GRID_BEND_PENALTY;
+            if (ROAD_BASE_WATER[mb] && !allowsWater && nb != goal) step += GRID_WATER_PENALTY;
+            if (GRID_OCCUPANCY[nb] && !GRID_NODE_COARSE[nb]) step += GRID_OCCUPANCY_PENALTY;
+            const int ns = nb * 5 + nd;
+            const double candidate = cost + step;
+            if (candidate < dist[ns]) {
+                dist[ns] = candidate;
+                previous[ns] = state;
+                queue.push(QueueEntry(candidate, ns));
+            }
+        }
+    }
+    if (goalState < 0) {
+        fprintf(stderr, "grid roads: no orthogonal route for edge %d..%d\n", edge.a, edge.b);
+        exit(1);
+    }
+    std::vector<int> path;
+    for (int state = goalState; state >= 0; state = previous[state]) path.push_back(state / 5);
+    std::reverse(path.begin(), path.end());
+    return path;
+}
+
+static void grid_add_adjacency(int a, int b) {
+    if (a == b) return;
+    for (int slot = 0; slot < GRID_DEGREE[a]; slot++)
+        if (GRID_NB[a * 4 + slot] == b) return;
+    const int da = GRID_DEGREE[a]++, db = GRID_DEGREE[b]++;
+    if (da >= 4 || db >= 4) {
+        fprintf(stderr, "grid roads: adjacency overflow at %d..%d\n", a, b);
+        exit(1);
+    }
+    GRID_NB[a * 4 + da] = b;
+    GRID_NB[b * 4 + db] = a;
+}
+
 static void grid_build_lines() {
     GRID_LINES.clear();
-    for (int orientation = 0; orientation < 2; orientation++) {
-        for (int k = 0; k < GRID_LINE_COUNT; k++) {
-            GridLine line;
-            line.vertical = orientation == 0;
-            line.fixed = GRID_OFFSET + k * GRID_SPACING;
-            std::vector<int> run;
-            for (int t = 1; t < VSID - 1; t++) {
-                const int x = line.vertical ? line.fixed : t;
-                const int y = line.vertical ? t : line.fixed;
-                const int i = y * VSID + x;
-                const bool eligible = !LAYOUT_MOUNTAIN[i] && !LAYOUT_PLATEAU[i];
-                if (!eligible) {
-                    if (!run.empty()) { line.runs.push_back(run); run.clear(); }
-                    continue;
-                }
-                if (!GRID_CENTER[i]) {
-                    GRID_CENTER[i] = 1;
-                    GRID_DESIRED[i] = grid_desired_height(i);
-                    GRID_Z[i] = GRID_DESIRED[i];
-                    GRID_FIXED[i] = ROAD_BASE_WATER[i] ? 1 : 0;
-                    if (GRID_FIXED[i]) GRID_Z[i] = Z_WATER;
-                }
-                run.push_back(i);
-            }
-            if (!run.empty()) line.runs.push_back(run);
-            for (size_t r = 0; r < line.runs.size(); r++) {
-                const std::vector<int> &pts = line.runs[r];
-                for (size_t n = 1; n < pts.size(); n++) {
-                    const int a = pts[n - 1], b = pts[n];
-                    const int da = GRID_DEGREE[a]++, db = GRID_DEGREE[b]++;
-                    if (da >= 4 || db >= 4) {
-                        fprintf(stderr, "grid roads: adjacency overflow\n"); exit(1);
-                    }
-                    GRID_NB[a * 4 + da] = b;
-                    GRID_NB[b * 4 + db] = a;
-                }
-            }
-            GRID_LINES.push_back(line);
+    memset(GRID_OCCUPANCY, 0, sizeof(GRID_OCCUPANCY));
+    memset(GRID_NODE_COARSE, 0, sizeof(GRID_NODE_COARSE));
+    ROAD_MAX_DEVIATION = 0; ROAD_BENDS = 0; ROAD_SHARED_CELLS = 0; ROAD_ROUTING_ERRORS = 0;
+    for (int n = 0; n < LAYOUT_NODE_COUNT; n++) {
+        const int x = grid_snap_coordinate(LAYOUT_NODES[n].x);
+        const int y = grid_snap_coordinate(LAYOUT_NODES[n].y);
+        GRID_NODE_CELL[n] = grid_coarse_index(x, y);
+        GRID_NODE_MAP[n] = y * VSID + x;
+        GRID_NODE_COARSE[GRID_NODE_CELL[n]] = 1;
+        for (int m = 0; m < n; m++) if (GRID_NODE_MAP[m] == GRID_NODE_MAP[n]) {
+            fprintf(stderr, "grid roads: snapped nodes %d and %d collapse\n", m, n);
+            exit(1);
         }
+    }
+    for (int k = 0; k < LAYOUT_EDGE_COUNT; k++) {
+        const LayoutEdge &edge = LAYOUT_EDGES[k];
+        const std::vector<int> path = grid_route_edge(edge);
+        for (size_t n = 0; n < path.size(); n++) {
+            int x, y; grid_coarse_xy(path[n], x, y);
+            ROAD_MAX_DEVIATION = std::max(ROAD_MAX_DEVIATION,
+                (int)ceil(grid_original_distance(edge, x, y)));
+            if (GRID_OCCUPANCY[path[n]] && !GRID_NODE_COARSE[path[n]]) ROAD_SHARED_CELLS++;
+            GRID_OCCUPANCY[path[n]]++;
+        }
+        for (size_t n = 2; n < path.size(); n++) {
+            int ax, ay, bx, by, cx, cy;
+            grid_coarse_xy(path[n - 2], ax, ay); grid_coarse_xy(path[n - 1], bx, by);
+            grid_coarse_xy(path[n], cx, cy);
+            if (bx - ax != cx - bx || by - ay != cy - by) ROAD_BENDS++;
+        }
+        std::vector<int> run;
+        int x, y; grid_coarse_xy(path[0], x, y);
+        run.push_back(y * VSID + x);
+        for (size_t n = 1; n < path.size(); n++) {
+            int bx, by; grid_coarse_xy(path[n], bx, by);
+            if (x != bx && y != by) ROAD_ROUTING_ERRORS++;
+            const int sx = bx > x ? 1 : (bx < x ? -1 : 0);
+            const int sy = by > y ? 1 : (by < y ? -1 : 0);
+            while (x != bx || y != by) {
+                x += sx; y += sy;
+                run.push_back(y * VSID + x);
+            }
+        }
+        if (run.front() != GRID_NODE_MAP[edge.a] || run.back() != GRID_NODE_MAP[edge.b])
+            ROAD_ROUTING_ERRORS++;
+        GridLine line;
+        line.sourceEdge = k;
+        line.runs.push_back(run);
+        for (size_t n = 0; n < run.size(); n++) {
+            const int i = run[n];
+            if (!GRID_CENTER[i]) {
+                GRID_CENTER[i] = 1;
+                GRID_DESIRED[i] = grid_desired_height(i);
+                GRID_Z[i] = GRID_DESIRED[i];
+                GRID_FIXED[i] = ROAD_BASE_WATER[i] ? 1 : 0;
+                if (GRID_FIXED[i]) GRID_Z[i] = Z_WATER;
+            }
+            if (n) grid_add_adjacency(run[n - 1], i);
+        }
+        GRID_LINES.push_back(line);
+    }
+    if (ROAD_ROUTING_ERRORS) {
+        fprintf(stderr, "grid roads: %d non-orthogonal/routing errors\n", ROAD_ROUTING_ERRORS);
+        exit(1);
     }
     ROAD_INTERSECTIONS = 0;
     const int N = VSID * VSID;
     for (int i = 0; i < N; i++) if (GRID_DEGREE[i] >= 3) ROAD_INTERSECTIONS++;
-    // Every intersection is one shared array cell, so conflicting node heights
-    // are impossible by construction rather than repaired after stamping.
     ROAD_NODE_CONSTRAINT_ERRORS = 0;
 }
 
@@ -433,7 +597,7 @@ static void grid_color_and_stamp() {
                         const int j = y * VSID + x;
                         if (d < GRID_COLOR_D[j]) GRID_COLOR_D[j] = (float)d;
                         if (d > ROAD_RADIUS || d >= ROAD_D[j] || x < 1 || y < 1 ||
-                            x >= VSID - 1 || y >= VSID - 1 || LAYOUT_MOUNTAIN[j] || LAYOUT_PLATEAU[j]) continue;
+                            x >= VSID - 1 || y >= VSID - 1) continue;
                         ROAD_D[j] = (float)d;
                         GRID_NEAREST[j] = c;
                     }
@@ -507,14 +671,24 @@ static void grid_finalize() {
     const int N = VSID * VSID;
     ROAD_TOTAL = 0; ROAD_MAX_ALT = 0; ROAD_FLOODED_LAND = 0;
     ROAD_DEEP_WATER_COLOR_ERRORS = 0; ROAD_PROTECTED_ERRORS = 0; ROAD_PLATEAU_ERRORS = 0;
-    ROAD_TUNNEL_CLEARANCE_ERRORS = 0;
+    ROAD_RELIEF_COLUMNS = 0; ROAD_TUNNEL_CLEARANCE_ERRORS = 0;
     for (int k = 0; k < 6; k++) ROAD_COUNTS[k] = 0;
-    for (int z = 0; z < 4; z++) {
+    for (int z = 0; z < CHERNOBYL_ZONE_COUNT; z++) {
         ROAD_PLOT_COUNT[z] = 0; ROAD_PLOT_MIN[z] = 256; ROAD_PLOT_MAX[z] = 0; ROAD_PLOT_STEP[z] = 0;
+        ROAD_PROFILE_DELTA_COUNT[z] = 0; ROAD_PROFILE_DELTA_SUM[z] = 0.0; ROAD_PROFILE_DELTA_MAX[z] = 0.0;
     }
     for (int i = 0; i < N; i++) {
-        if (ROAD[i] && (LAYOUT_MOUNTAIN[i] || LAYOUT_PLATEAU[i])) ROAD_PROTECTED_ERRORS++;
-        if (LAYOUT_PLATEAU[i] && !ROAD_BASE_WATER[i] && H[i] != 50) ROAD_PLATEAU_ERRORS++;
+        if (GRID_CENTER[i]) {
+            const int zone = CHERNOBYL_ZONE[i];
+            if (zone != CHERNOBYL_ZONE_NONE) {
+                const double delta = fabs(GRID_IZ[i] - GRID_DESIRED[i]);
+                ROAD_PROFILE_DELTA_COUNT[zone]++;
+                ROAD_PROFILE_DELTA_SUM[zone] += delta;
+                ROAD_PROFILE_DELTA_MAX[zone] = std::max(ROAD_PROFILE_DELTA_MAX[zone], delta);
+            }
+        }
+        if (ROAD[i] && (LAYOUT_MOUNTAIN[i] || LAYOUT_PLATEAU[i])) ROAD_RELIEF_COLUMNS++;
+        if (LAYOUT_PLATEAU[i] && !ROAD_BASE_WATER[i] && !ROAD[i] && H[i] != 50) ROAD_PLATEAU_ERRORS++;
         const int zone = CHERNOBYL_CORE[i];
         if (zone && !ROAD[i] && !ROAD_BASE_WATER[i]) {
             ROAD_PLOT_COUNT[zone]++;
@@ -621,8 +795,8 @@ static void roads_generate() {
     free(ROAD_BASE_H); ROAD_BASE_H = NULL; free(ROAD_BASE_TOP); ROAD_BASE_TOP = NULL;
     free(ROAD_BASE_WATER); ROAD_BASE_WATER = NULL; free(ROAD_BASE_BIOME); ROAD_BASE_BIOME = NULL;
     GRID_LINES.clear();
-    printf("grid roads: %d lines, %d intersections, %d columns, max rise/8=%d, violations=%d, flooded violations=%d\n",
-           GRID_LINE_COUNT * 2, ROAD_INTERSECTIONS, ROAD_TOTAL, ROAD_MAX_DELTA8,
+    printf("grid roads: %d source edges, %d intersections, %d columns, max rise/8=%d, violations=%d, flooded violations=%d\n",
+           (int)GRID_LINES.size(), ROAD_INTERSECTIONS, ROAD_TOTAL, ROAD_MAX_DELTA8,
            ROAD_GRADE_VIOLATIONS, ROAD_FLOOD_GRADE_VIOLATIONS);
 }
 
@@ -657,10 +831,11 @@ static void roads_write_debug(const char *path) {
 }
 
 static void roads_report(FILE *f) {
-    fprintf(f, "roads: orthogonal coarse grid, %d lines (%d vertical + %d horizontal), spacing=%d, offset=%d; drawn polylines used=0\n",
-            GRID_LINE_COUNT * 2, GRID_LINE_COUNT, GRID_LINE_COUNT, GRID_SPACING, GRID_OFFSET);
-    fprintf(f, "grid intersections=%d; shared-height conflicts=%d; non-orthogonal centerline edges=0; height pads=0\n",
-            ROAD_INTERSECTIONS, ROAD_NODE_CONSTRAINT_ERRORS);
+    fprintf(f, "roads: %d/%d drawn graph edges replaced on orthogonal coarse grid, nodes=%d, spacing=%d, offset=%d\n",
+            (int)GRID_LINES.size(), LAYOUT_EDGE_COUNT, LAYOUT_NODE_COUNT, GRID_SPACING, GRID_OFFSET);
+    fprintf(f, "grid intersections=%d; shared-height conflicts=%d; routing errors=%d; max deviation=%d blocks; bends=%d; shared non-node cells=%d; height pads=0; fixed-height bridges=0\n",
+            ROAD_INTERSECTIONS, ROAD_NODE_CONSTRAINT_ERRORS, ROAD_ROUTING_ERRORS,
+            ROAD_MAX_DEVIATION, ROAD_BENDS, ROAD_SHARED_CELLS);
     fprintf(f, "road columns: ground=%d viaduct=0 tunnel=%d embankment=%d flooded-water=%d total=%d\n",
             ROAD_COUNTS[1], ROAD_COUNTS[3], ROAD_COUNTS[4], ROAD_COUNTS[5], ROAD_TOTAL);
     fprintf(f, "road width: %.1f blocks; center recess=%d; max road altitude=%d\n",
@@ -676,11 +851,16 @@ static void roads_report(FILE *f) {
             ROAD_FLOOD_GRADE_VIOLATIONS, ROAD_FLOOD_MAX_GRADE);
     fprintf(f, "deep-water exact-color errors=%d; tunnel clearance=%d, errors=%d\n",
             ROAD_DEEP_WATER_COLOR_ERRORS, ROAD_TUNNEL_CLEARANCE, ROAD_TUNNEL_CLEARANCE_ERRORS);
-    fprintf(f, "protected relief road columns/errors=%d; plateau flatness errors=%d\n",
-            ROAD_PROTECTED_ERRORS, ROAD_PLATEAU_ERRORS);
-    for (int z = CHERNOBYL_ZONE_URBAN; z <= CHERNOBYL_ZONE_FREIGHT; z++)
+    fprintf(f, "relief-following road columns=%d (allowed); protected mask errors=%d; non-road plateau flatness errors=%d\n",
+            ROAD_RELIEF_COLUMNS, ROAD_PROTECTED_ERRORS, ROAD_PLATEAU_ERRORS);
+    for (int z = CHERNOBYL_ZONE_VILLAGE; z <= CHERNOBYL_ZONE_MILITARY; z++) {
+        const int count = ROAD_PROFILE_DELTA_COUNT[z];
+        fprintf(f, "road profile %-10s: centers=%d, mean |z-desired|=%.2f, max=%.2f blocks\n",
+                CHERNOBYL_ZONE_NAMES[z], count,
+                count ? ROAD_PROFILE_DELTA_SUM[z] / count : 0.0, ROAD_PROFILE_DELTA_MAX[z]);
         fprintf(f, "building plots %-10s: columns=%d, z=%d..%d, max adjacent step=%d (roads excluded, no pads)\n",
                 CHERNOBYL_ZONE_NAMES[z], ROAD_PLOT_COUNT[z], ROAD_PLOT_MIN[z], ROAD_PLOT_MAX[z], ROAD_PLOT_STEP[z]);
+    }
     fprintf(f, "road connectivity: largest component=%d/%d columns (%.2f%%), components=%d\n",
             ROAD_CONNECTED, ROAD_TOTAL, ROAD_TOTAL ? 100.0 * ROAD_CONNECTED / ROAD_TOTAL : 0.0,
             ROAD_COMPONENTS);

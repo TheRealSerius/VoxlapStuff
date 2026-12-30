@@ -4,14 +4,14 @@
 // VXL slab writer follows the public-domain stb/nothings save_vxl() layout.
 //
 // Terrain masks extracted from Simon's 2048x2048 drawing: one marsh water body,
-// north-east mountain and flat plateau. Roads now use an independent orthogonal
-// coarse grid with shared intersections and gentle flooded approaches.
+// north-east mountain and flat plateau. The 56 drawn road links are replaced
+// on a 64-block orthogonal grid, preserving all 46 nodes and gentle flooded approaches.
 // Coastal/inland rise and road grade are limited to 1 block per 8 blocks.
 // No road height pads: constructible plots keep their terrain outside the 14-block road.
 // South/north olive gradient, slope-based gray rock and scattered snow; no baked lighting.
 // Flat road centers use the Chernobyl palette; dusty verges fade over 30 blocks.
-// Chernobyl theme: flat urban/industrial/freight cores, desaturated concrete,
-// ballast and olive marsh colors, with an urban silt fringe beside the water.
+// Six provisional land uses: SW village, central flooded city, E/SE city,
+// northern freight, NW industry and a military camp on the NE heights.
 // Procedural undergrounds are disabled pending Simon's replacement assets.
 // VXL + PNG + debug CSV + report output. KVX model placement comes later.
 //
@@ -243,7 +243,7 @@ static void generate(unsigned int sd) {
             }
             if (plateau && !water) h = 50.0; // altitude 205, perfectly flat
             if (water) h = Z_WATER;
-            if (!water && !mountain && !plateau && CHERNOBYL_FLAT[i] > 0.0F) {
+            if (!water && CHERNOBYL_FLAT[i] > 0.0F) {
                 const double w = CHERNOBYL_FLAT[i];
                 h = h * (1.0 - w) + chernobyl_target_z(i) * w;
             }
@@ -306,7 +306,7 @@ static void generate(unsigned int sd) {
 }
 
 
-// Recompute surface colors after terrain or road-pad height changes. This pass
+// Recompute surface colors after terrain or road height changes. This pass
 // contains no sun/shadow term; dynamic lighting belongs to the client.
 static void color_surface() {
     SNOW_COLUMNS = 0;
@@ -336,8 +336,9 @@ for (int y = 0; y < VSID; y++) {
                               + 12.0 * fbm(x / 110.0, y / 110.0, 42.7, 3);
             c = mixc(c, col3(gray, gray, gray + 5), rock * 0.92);
 
-            // Altitude >=200 means z<=55. Noise breaks the snow into patches.
-            if (H[i] <= 55) {
+            // Altitude >=200 means z<=55. Noise breaks the snow into patches;
+            // the flat military core stays clear for construction.
+            if (H[i] <= 55 && CHERNOBYL_CORE[i] != CHERNOBYL_ZONE_MILITARY) {
                 const double patch = fbm(x / 95.0, y / 95.0, 44.0, 4)
                                    + 0.30 * noise3d(x / 23.0, y / 23.0, 45.1, 255);
                 const double altitudeFade = smoothstep((56.0 - H[i]) / 10.0);
@@ -552,7 +553,8 @@ int main(int argc, char **argv) {
             const int zone = CHERNOBYL_ZONE[i];
             if (zone != CHERNOBYL_ZONE_NONE && chernobyl_max_weight(i) > 0.20) {
                 const unsigned char zpal[CHERNOBYL_ZONE_COUNT][3] = {
-                    { 0, 0, 0 }, { 111, 107, 97 }, { 101, 94, 83 }, { 90, 75, 58 }
+                    { 0, 0, 0 }, { 130, 140, 100 }, { 59, 64, 50 }, { 111, 107, 97 },
+                    { 90, 75, 58 }, { 112, 81, 58 }, { 61, 71, 47 }
                 };
                 biom[(y * P + x) * 3 + 0] = zpal[zone][0];
                 biom[(y * P + x) * 3 + 1] = zpal[zone][1];
@@ -633,7 +635,7 @@ int main(int argc, char **argv) {
     snprintf(path, sizeof(path), "%s\\report.txt", outdir);
     f = fopen(path, "wb");
     if (f) {
-        fprintf(f, "mapgen report - Chernobyl theme, drawn terrain masks + orthogonal grid roads\nseed: %u\n", sd);
+        fprintf(f, "mapgen report - six Chernobyl land uses + orthogonalized drawn road graph\nseed: %u\n", sd);
         fprintf(f, "height z: min=%d max=%d; land z: min=%d max=%d; maximum land altitude=%d\n",
                 hmin, hmax, landMin, landMax, 255 - landMin);
         fprintf(f, "marsh water: drawn=%d columns (%.2f%%), remaining after roads=%d; type=marsh only, sea/river/delta=0\n",

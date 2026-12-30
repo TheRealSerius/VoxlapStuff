@@ -1,16 +1,21 @@
-mapgen report - drawn marsh/mountain layout
+mapgen report - Chernobyl urban/industrial/freight theme on drawn layout
 seed: 12345
 height z: min=50 max=255; land z: min=50 max=254; maximum land altitude=205
 marsh water: drawn=816939 columns (19.48%), remaining after roads=816939; type=marsh only, sea/river/delta=0
 mountain: 398705 columns (9.51%); plateau: 100457 columns (2.40%), z=50..50 (target 50..50)
 scattered snow columns at altitude >=200: 35174
 VXL color alpha: 128; baked lighting: none
-biome plains      : 2306938 columns (55.0%), base land z=75..244
+biome plains      : 2306938 columns (55.0%), base land z=75..243
 biome mountain    : 298248 columns (7.1%), base land z=50..184
 biome plateau     : 100457 columns (2.4%), base land z=50..50
-biome marsh banks : 671722 columns (16.0%), base land z=239..254
+biome marsh banks : 671722 columns (16.0%), base land z=226..254
 biome marsh water : 816939 columns (19.5%), base land z=255..255
 heightmap.csv: 4194304 rows (debug only; client reads map.vxl; Calc row limit is 1048576)
+Chernobyl theme: flat cores use fixed targets; shore fade=32..128 blocks; water/mountain/plateau excluded
+zone urban     : domain=743662 columns, flat core=87955, target z=224, base z=224..224, final z=212..236, base/final max step=0/9, road-pad adjusted=18954
+zone industrial: domain=366382 columns, flat core=74765, target z=222, base z=222..222, final z=208..232, base/final max step=0/8, road-pad adjusted=18536
+zone freight   : domain=301236 columns, flat core=67600, target z=227, base z=227..227, final z=226..228, base/final max step=0/2, road-pad adjusted=4637
+flooded urban fringe: land columns=243799; urban-envelope water columns=120176 (validated water palette unchanged)
 roads: 56/56 drawn segments completed; aligned drawn bridges=4/4
 segment 00: 1284.3 blocks, 1362 samples, nodes 2-4
 segment 01: 1087.4 blocks, 1141 samples, nodes 1-10
@@ -68,19 +73,19 @@ segment 52: 126.4 blocks, 128 samples, nodes 14-16, drawn bridge
 segment 53: 136.2 blocks, 138 samples, nodes 20-21, drawn bridge
 segment 54: 128.3 blocks, 130 samples, nodes 40-43, drawn bridge
 segment 55: 107.4 blocks, 109 samples, nodes 10-15, drawn bridge
-road columns: ground=246196 viaduct/bridge=6421 tunnel=0 embankment=277 total=252894
-road works: mountain tunnels=0 viaducts=0 embankments=0, marsh bridges=6421 embankments=277
+road columns: ground=246113 viaduct/bridge=6421 tunnel=39 embankment=321 total=252894
+road works: mountain tunnels=0 viaducts=0 embankments=0, marsh bridges=6421 embankments=321
 road width: 14.0 blocks total; dark center 12.4 (+3.0), light border outside it
 road center recess=1 block; recess errors=0 (plateau remains flat)
-roadside color: full brown 5 blocks beyond road edge, then 30-block gradient; centerline distances 12..42; full/blend columns=411280/925295
+roadside color: full dusty #4F4C43 5 blocks beyond road edge, then 30-block gradient; centerline distances 12..42; full/blend columns=411280/925295
 max road altitude all/mountain=204/204; longest land viaduct run=0.0 blocks
 tunnel clearance: 9 blocks minimum; roof/clearance errors=0
 road max grade: 0.125000 (limit 0.125), max rise per 8 blocks=1, 8-block pair violations=0
-shared node constraint errors=0; graded profile fallbacks=12
+shared node constraint errors=0; graded profile fallbacks=21
 drawn bridge driving surface z min/max over water=249/250 (target 249: exactly 6 blocks above water)
 drawn bridge light-border profile maximum z=248 (target 248: one block above driving surface)
 flat road pads (border/profile level): full 25x25-core columns=400052, transition columns=392249; junction radius=20 blocks
 plateau flatness errors (target z=50)=0
 road connectivity: 252894/252894 columns (100.00%)
 undergrounds: disabled, replacement assets pending from Simon
-total time: 6.3s
+total time: 6.7s

@@ -2,7 +2,7 @@ name: Build Voxed
 
 on:
   push:
-    branches: [main]
+    branches: [main, voxed-paint-input-fix]
   workflow_dispatch:
 
 permissions:
@@ -67,3 +67,4 @@ jobs:
         with:
           name: voxed
           path: voxed.exe
+

@@ -2776,6 +2776,55 @@ static long keybuf[KEYBUFSIZ], keybufr = 0, keybufw = 0, keybufw2 = 0;
 char ext_keystatus[256]; // +TD
 char ext_mbstatus[8] = {0}; // +TD extended mouse button status
 long ext_mwheel = 0;
+
+//MODERN: DirectInput foreground can miss key-up events while a modal file
+//dialog owns the window. Clear latched state on focus/reacquire transitions,
+//then preserve only the Shift keys that are physically down right now.
+void resetkeyboard ()
+{
+	long i;
+	for(i=0;i<256;i++) { keystatus[i] = 0; ext_keystatus[i] = 0; }
+	shkeystatus = 0; keybufr = keybufw = keybufw2 = 0;
+	if (ActiveApp)
+	{
+		keystatus[0x2a] = ((GetAsyncKeyState(VK_LSHIFT)&0x8000) != 0);
+		keystatus[0x36] = ((GetAsyncKeyState(VK_RSHIFT)&0x8000) != 0);
+	}
+}
+
+//MODERN: optional mouse capture for editors. DirectInput stays non-exclusive;
+//ClipCursor confines the OS cursor while relative mouse input keeps working.
+static long mouse_captive = -1, mainwindowactive = 1, cursorhidden = -1; //-1: legacy shared behavior; 0/1: explicit editor capture
+static void applymousecapture ()
+{
+	if ((mouse_captive > 0) && ActiveApp && mainwindowactive && ghwnd)
+	{
+		RECT rc; POINT pt;
+		GetClientRect(ghwnd,&rc);
+		pt.x = rc.left; pt.y = rc.top; ClientToScreen(ghwnd,&pt);
+		rc.left = pt.x; rc.top = pt.y;
+		pt.x = rc.right; pt.y = rc.bottom; ClientToScreen(ghwnd,&pt);
+		rc.right = pt.x-1; rc.bottom = pt.y-1;
+		ClipCursor(&rc);
+		if (cursorhidden != 1) { while (ShowCursor(FALSE) >= 0) {} cursorhidden = 1; }
+	}
+	else if (mouse_captive >= 0)
+	{
+		ClipCursor(NULL); //also releases capture for dialogs, Alt-Tab and shutdown
+		if (cursorhidden != 0)
+		{
+			while (ShowCursor(TRUE) < 0) {}
+			SetCursor(LoadCursor(0,IDC_ARROW)); cursorhidden = 0;
+		}
+	}
+}
+
+void setmousecaptive (long captive)
+{
+	mouse_captive = (captive != 0);
+	applymousecapture();
+}
+
 #ifdef NOINPUT
 long mouse_acquire = 0;
 #else
@@ -2850,7 +2899,7 @@ long initkeyboard (HWND hwnd)
 	dipdw.diph.dwHow = DIPH_DEVICE;
 	dipdw.dwData = KBDBUFFERSIZE;
 	if ((hr = gpKeyboard->SetProperty(DIPROP_BUFFERSIZE,&dipdw.diph)) < 0) goto initkeyboard_bad;
-	if (kbd_acquire) { gpKeyboard->Acquire(); shkeystatus = 0; }
+	if (kbd_acquire) { gpKeyboard->Acquire(); resetkeyboard(); }
 	return(1);
 
 initkeyboard_bad:;
@@ -2872,7 +2921,7 @@ long readkeyboard ()
 	//if (hr == DI_BUFFEROVERFLOW) ?;
 	if ((hr == DIERR_INPUTLOST) || (hr == DIERR_NOTACQUIRED))
 	{
-		gpKeyboard->Acquire(); shkeystatus = 0;
+		gpKeyboard->Acquire(); resetkeyboard();
 		hr = gpKeyboard->GetDeviceData(sizeof(DIDEVICEOBJECTDATA),KbdBuffer,&dwItems,0);
 	}
 	if (hr < 0) return(0);
@@ -2888,6 +2937,14 @@ long readkeyboard ()
 		if (lpdidod->dwData&128) ext_keystatus[lpdidod->dwOfs] = 1|2;
 								  else ext_keystatus[lpdidod->dwOfs] &= ~1; // preserve bit 2 only
 	}
+	//MODERN: buffered DirectInput can miss Shift release during modal dialogs.
+	//Polling the physical state prevents a stale latched Shift after focus returns.
+	if (ActiveApp)
+	{
+		keystatus[0x2a] = ((GetAsyncKeyState(VK_LSHIFT)&0x8000) != 0);
+		keystatus[0x36] = ((GetAsyncKeyState(VK_RSHIFT)&0x8000) != 0);
+	}
+	else keystatus[0x2a] = keystatus[0x36] = 0;
 	return(dwItems);
 }
 
@@ -4431,7 +4488,7 @@ void setacquire (long mouse, long kbd)
 	}
 	if (kbd_acquire != kbd)
 	{
-		if (ActiveApp && gpKeyboard) { if (kbd) { gpKeyboard->Acquire(); shkeystatus = 0; } else gpKeyboard->Unacquire(); }
+		if (ActiveApp && gpKeyboard) { if (kbd) { gpKeyboard->Acquire(); resetkeyboard(); } else gpKeyboard->Unacquire(); }
 		kbd_acquire = kbd;
 	}
 }
@@ -4520,17 +4577,20 @@ long CALLBACK WindowProc (HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
 			break;
 		case WM_ACTIVATEAPP:
 			ActiveApp = (BOOL)wParam; //!((BOOL)HIWORD(wParam));
-			shkeystatus = 0;
+			resetkeyboard();
 #ifndef NOINPUT
 			gkillbstatus = 1;
 #endif
+			applymousecapture();
 			break;
 
 		case WM_ACTIVATE:
+			mainwindowactive = (LOWORD(wParam) != WA_INACTIVE);
+			applymousecapture(); //modal dialogs temporarily release the cursor
 			//ActiveApp = LOWORD(wParam); //((wParam&65535) != WA_INACTIVE);
 #ifndef NOINPUT
 			if (gpMouse) { if (ActiveApp && mouse_acquire) { gpMouse->Acquire(); gbstatus = 0; } else gpMouse->Unacquire(); }
-			if (gpKeyboard) { if (ActiveApp && kbd_acquire) { gpKeyboard->Acquire(); shkeystatus = 0; } else gpKeyboard->Unacquire(); }
+			if (gpKeyboard) { if (ActiveApp && kbd_acquire) { gpKeyboard->Acquire(); resetkeyboard(); } else gpKeyboard->Unacquire(); }
 #endif
 #ifndef NODRAW
 			if ((!fullscreen) && (ActiveApp) && (ddpal) && (ddsurf[0]))
@@ -4546,6 +4606,10 @@ long CALLBACK WindowProc (HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
 #ifndef NODRAW
 			if (!fullscreen) nextpage();
 #endif
+			break;
+
+		case WM_MOVE:
+			applymousecapture(); //keep the clip rectangle aligned after moving the window
 			break;
 
 		case WM_SIZE:
@@ -4616,8 +4680,9 @@ long CALLBACK WindowProc (HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
 			}
 #ifndef NOINPUT
 			if (gpMouse) { if (ActiveApp && mouse_acquire) { gpMouse->Acquire(); gbstatus = 0; } else gpMouse->Unacquire(); }
-			if (gpKeyboard) { if (ActiveApp && kbd_acquire) { gpKeyboard->Acquire(); shkeystatus = 0; } else gpKeyboard->Unacquire(); }
+			if (gpKeyboard) { if (ActiveApp && kbd_acquire) { gpKeyboard->Acquire(); resetkeyboard(); } else gpKeyboard->Unacquire(); }
 #endif
+			applymousecapture(); //recompute the client rectangle after a resize/minimize
 			break;
 		case WM_KEYDOWN:
 #ifdef NOINPUT
@@ -4688,10 +4753,14 @@ long CALLBACK WindowProc (HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
 		case WM_NCPAINT: if (fullscreen) return(0); break; //don't redraw window frame - flicker bug?
 #endif
 		case WM_SETCURSOR:
-			//MODERN: hide the arrow over the game area (mouse is now non-exclusive)
-			if ((!fullscreen) && (LOWORD(lParam) == HTCLIENT)) { SetCursor(0); return(TRUE); }
+			//MODERN: hide the arrow only while capture is active; Esc restores it.
+			if ((LOWORD(lParam) == HTCLIENT) &&
+				(((mouse_captive < 0) && (!fullscreen)) || //legacy shared behavior
+				((mouse_captive > 0) && ActiveApp && mainwindowactive)))
+				{ SetCursor(0); return(TRUE); }
 			break;
 		case WM_CLOSE:
+			setmousecaptive(0); //never leave the desktop cursor clipped after shutdown
 			 //FYI: Application terminates in this order:
 			 //if (keystatus[1]) Post(WM_CLOSE) //Located inside doframe
 			 //WM_CLOSE: uninitdirect* //WARNING: must be before DestroyWindow!
@@ -5013,3 +5082,5 @@ int WINAPI WinMain (HINSTANCE hinst, HINSTANCE hpinst, LPSTR cmdline, int ncmdsh
 #endif
 	return(quitparam);
 }
+
+

@@ -21,6 +21,7 @@ extern void stopdc ();
 extern void ddflip2gdi ();
 extern void setalwaysactive (long);
 extern void setacquire (long mouse, long kbd);
+extern void setmousecaptive (long captive); //MODERN: clip/hide cursor inside the editor
 extern void smartsleep (long timeoutms);
 extern long canrender ();
 extern long ddrawuseemulation;
@@ -74,6 +75,7 @@ extern void umixerbreathe ();
 extern char keystatus[256];     //bit0=1:down
 extern char ext_keystatus[256]; //bit0=1:down,bit1=1:was down
 extern long readkeyboard ();
+extern void resetkeyboard ();   //MODERN: clear stale keys after dialogs/focus loss
 extern long keyread ();         //similar to kbhit()&getch() combined
 
 	//Mouse:
@@ -92,3 +94,5 @@ extern void setmouseout (void (*)(long, long), long, long);
 extern void readklock (double *);
 
 #endif
+
+

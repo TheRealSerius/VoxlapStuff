@@ -125,15 +125,16 @@ long backtag, backedup = -1, bacx0, bacy0, bacx1, bacy1;
 #define MODBACSIZ ((1024+4)*(1024+4))
 char *bacsptr[MODBACSIZ];
 
-	//MODERN: multi-level undo ring. When a committed edit overwrites the single
-	//live backup slot, the old backup is moved here instead of being freed.
-	//voxundopop() (Backspace in voxed) restores the most recent snapshot.
+	//MODERN: multi-level undo ring. Each of the 8 entries is one user action.
+	//A paint stroke can own several regions, so moving the brush never splits
+	//the stroke into several undo steps. Region arrays are allocated dynamically.
+typedef struct { long x0, y0, x1, y1; char **col; } MODUNDREGION;
+typedef struct { MODUNDREGION *reg; long num, cap; unsigned char *seen; } MODUNDENTRY;
 #define MODUNDDEPTH 8
-static long mundnum = 0, mundhead = 0;
-static long mundx0[MODUNDDEPTH], mundy0[MODUNDDEPTH];
-static long mundx1[MODUNDDEPTH], mundy1[MODUNDDEPTH];
-static char *mundptr[MODUNDDEPTH][MODBACSIZ];
+static MODUNDENTRY mund[MODUNDDEPTH];
+static long mundnum = 0, mundhead = 0, mundactive = 0; //0: none, 1: empty stroke, 2: stroke with regions
 long voxundopop (); void voxundosnap (long, long, long, long); void voxundoclear ();
+void voxundostrokebegin (); void voxundastrokesnap (long, long, long, long); void voxundostrokeend ();
 
 	//Flash variables
 #define LOGFLASHVANG 9
@@ -5766,26 +5767,123 @@ void scum2finish ()
 
 //------------------- editing backup / restore begins ------------------------
 
-void voxdontrestore ()
+static void MODUNDfreeentry (long slot, long freecols)
 {
-	long i, slot;
-
-	if (backedup == 1)
+	MODUNDENTRY *e = &mund[slot];
+	long i, j, n;
+	for(i=0;i<e->num;i++)
 	{
-			//MODERN: move the live backup into the undo ring (8 deep) instead
-			//of freeing it, so committed edits stay undoable. When the ring is
-			//full, the oldest snapshot is freed.
-		slot = mundhead;
-		if (mundnum == MODUNDDEPTH)
+		n = (e->reg[i].x1-e->reg[i].x0)*(e->reg[i].y1-e->reg[i].y0);
+		if (freecols) for(j=0;j<n;j++) if (e->reg[i].col[j]) voxdealloc(e->reg[i].col[j]);
+		if (e->reg[i].col) free(e->reg[i].col);
+	}
+	if (e->reg) free(e->reg);
+	if (e->seen) free(e->seen);
+	memset(e,0,sizeof(MODUNDENTRY));
+}
+
+static void MODUNDprepare ()
+{
+		//The head slot is empty until the ring is full; then it is the oldest action.
+	if (mundnum >= MODUNDDEPTH) MODUNDfreeentry(mundhead,1);
+	else MODUNDfreeentry(mundhead,0);
+	mundactive = 2;
+}
+
+static void MODUNDappend (long x0, long y0, long x1, long y1, char **srccol)
+{
+	MODUNDENTRY *e;
+	MODUNDREGION *r;
+	char **cols, *v;
+	long i, n, x, y, area, newcap;
+
+	if (!srccol) //give direct snapshots the same 2-voxel margin as voxbackup
+	{
+		x0 = max(x0-2,0); y0 = max(y0-2,0);
+		x1 = min(x1+2,VSID); y1 = min(y1+2,VSID);
+	}
+	area = (x1-x0)*(y1-y0);
+	if ((area <= 0) || (area > MODBACSIZ)) return;
+	if (!mundactive) voxundostrokebegin();
+	if (mundactive == 1) MODUNDprepare();
+
+	e = &mund[mundhead];
+	if ((!srccol) && (e->num > 0) && (!e->seen))
+	{
+			//From the second region on, remember columns already captured in
+			//this stroke. Their first copy is the state to restore; recapturing
+			//them would waste memory on long or repeated brush strokes.
+		e->seen = (unsigned char *)calloc(VSID*VSID,1);
+		if (!e->seen) evilquit("undo coverage malloc failed");
+		for(i=0;i<e->num;i++)
 		{
-			for(i=(mundx1[slot]-mundx0[slot])*(mundy1[slot]-mundy0[slot])-1;i>=0;i--)
-				if (mundptr[slot][i]) { voxdealloc(mundptr[slot][i]); mundptr[slot][i] = 0; }
+			r = &e->reg[i];
+			for(y=r->y0;y<r->y1;y++) for(x=r->x0;x<r->x1;x++) e->seen[y*VSID+x] = 1;
 		}
-		for(i=(bacx1-bacx0)*(bacy1-bacy0)-1;i>=0;i--) mundptr[slot][i] = bacsptr[i];
-		mundx0[slot] = bacx0; mundy0[slot] = bacy0;
-		mundx1[slot] = bacx1; mundy1[slot] = bacy1;
+	}
+
+	cols = (char **)malloc(area*sizeof(char *));
+	if (!cols) evilquit("undo region malloc failed");
+	if (srccol) memcpy(cols,srccol,area*sizeof(char *));
+	else
+	{
+		memset(cols,0,area*sizeof(char *)); i = 0;
+		for(y=y0;y<y1;y++) for(x=x0;x<x1;x++)
+		{
+			if (e->seen)
+			{
+				if (e->seen[y*VSID+x]) { i++; continue; }
+				e->seen[y*VSID+x] = 1;
+			}
+			v = sptr[y*VSID+x]; n = slng(v);
+			cols[i] = voxalloc(n); copybuf((void *)v,(void *)cols[i],n>>2); i++;
+		}
+	}
+
+	if (e->num >= e->cap)
+	{
+		newcap = e->cap ? (e->cap<<1) : 4;
+		r = (MODUNDREGION *)realloc(e->reg,newcap*sizeof(MODUNDREGION));
+		if (!r) evilquit("undo region list realloc failed");
+		e->reg = r; e->cap = newcap;
+	}
+	r = &e->reg[e->num++];
+	r->x0 = x0; r->y0 = y0; r->x1 = x1; r->y1 = y1; r->col = cols;
+}
+
+void voxundostrokebegin ()
+{
+	if (mundactive) voxundostrokeend();
+	mundactive = 1; //do not evict an old action until a region is really captured
+}
+
+void voxundastrokesnap (long x0, long y0, long x1, long y1)
+{
+	MODUNDappend(x0,y0,x1,y1,0);
+}
+
+void voxundostrokeend ()
+{
+	if (!mundactive) return;
+	if ((mundactive == 2) && (mund[mundhead].num > 0))
+	{
+		if (mund[mundhead].seen) { free(mund[mundhead].seen); mund[mundhead].seen = 0; }
 		mundhead = (mundhead+1)%MODUNDDEPTH;
 		if (mundnum < MODUNDDEPTH) mundnum++;
+	}
+	else if (mundactive == 2) MODUNDfreeentry(mundhead,1);
+	mundactive = 0;
+}
+
+void voxdontrestore ()
+{
+	if (backedup == 1)
+	{
+			//Move the live backup into one undo action, transferring column ownership.
+		voxundostrokeend();
+		voxundostrokebegin();
+		MODUNDappend(bacx0,bacy0,bacx1,bacy1,bacsptr);
+		voxundostrokeend();
 	}
 	backedup = -1;
 }
@@ -5882,83 +5980,59 @@ void voxbackup (long x0, long y0, long x1, long y1, long tag)
 	else backedup = 0;
 }
 
-	//MODERN: multi-level undo. Restore the most recent ring snapshot.
+	//MODERN: restore one complete user action. Regions of a paint stroke are
+	//restored newest first so overlapping captures recover the oldest colors.
 	//Returns 1 if something was restored, 0 if the ring is empty.
 long voxundopop ()
 {
+	MODUNDENTRY *e;
+	MODUNDREGION *r;
 	long i, j, x, y, slot;
 	char *v;
 
+	if (mundactive) voxundostrokeend();
 	if (mundnum <= 0) return(0);
 	slot = mundhead-1; if (slot < 0) slot += MODUNDDEPTH;
+	e = &mund[slot];
 
-	i = 0;
-	for(y=mundy0[slot];y<mundy1[slot];y++)
+	for(i=e->num-1;i>=0;i--)
 	{
-		j = y*VSID;
-		for(x=mundx0[slot];x<mundx1[slot];x++)
+		r = &e->reg[i]; j = 0;
+		for(y=r->y0;y<r->y1;y++) for(x=r->x0;x<r->x1;x++)
 		{
-			v = sptr[j+x]; vx5.globalmass += v[1];
+			if (!r->col[j]) { j++; continue; } //already captured earlier in this stroke
+			v = sptr[y*VSID+x]; vx5.globalmass += v[1];
 			while (v[0]) { v += v[0]*4; vx5.globalmass += v[1]-v[3]; }
 
-			voxdealloc(sptr[j+x]);
-			sptr[j+x] = mundptr[slot][i]; i++;
+			voxdealloc(sptr[y*VSID+x]);
+			sptr[y*VSID+x] = r->col[j]; j++;
 
-			v = sptr[j+x]; vx5.globalmass -= v[1];
+			v = sptr[y*VSID+x]; vx5.globalmass -= v[1];
 			while (v[0]) { v += v[0]*4; vx5.globalmass += v[3]-v[1]; }
 		}
+		if (vx5.vxlmipuse > 1) genmipvxl(r->x0,r->y0,r->x1,r->y1);
 	}
-	if (vx5.vxlmipuse > 1) genmipvxl(mundx0[slot],mundy0[slot],mundx1[slot],mundy1[slot]);
+	MODUNDfreeentry(slot,0); //column ownership moved back to the map
 	mundhead = slot; mundnum--;
 	return(1);
 }
 
-	//MODERN: snapshot a region straight into the undo ring, for small
-	//single-voxel edits (paint, place/remove block) that do not use the
-	//live preview backup system. Call BEFORE modifying the voxels.
+	//MODERN: standalone edits still create one immediate undo action.
+	//Paint uses voxundostrokebegin/snap/end to group all its regions instead.
 void voxundosnap (long x0, long y0, long x1, long y1)
 {
-	long i, j, n, slot, x, y;
-	char *v;
-
-	x0 = max(x0-2,0); y0 = max(y0-2,0);
-	x1 = min(x1+2,VSID); y1 = min(y1+2,VSID);
-	if ((x1-x0)*(y1-y0) > MODBACSIZ) return; //MODERN: was 262144; see MODBACSIZ
-
-	slot = mundhead;
-	if (mundnum == MODUNDDEPTH)
-	{
-		for(i=(mundx1[slot]-mundx0[slot])*(mundy1[slot]-mundy0[slot])-1;i>=0;i--)
-			if (mundptr[slot][i]) { voxdealloc(mundptr[slot][i]); mundptr[slot][i] = 0; }
-	}
-
-	i = 0;
-	for(y=y0;y<y1;y++)
-	{
-		j = y*VSID;
-		for(x=x0;x<x1;x++)
-		{
-			v = sptr[j+x];
-			n = slng(v);
-			mundptr[slot][i] = voxalloc(n);
-			copybuf((void *)v,(void *)mundptr[slot][i],n>>2);
-			i++;
-		}
-	}
-	mundx0[slot] = x0; mundy0[slot] = y0;
-	mundx1[slot] = x1; mundy1[slot] = y1;
-	mundhead = (mundhead+1)%MODUNDDEPTH;
-	if (mundnum < MODUNDDEPTH) mundnum++;
+	voxundostrokeend();
+	voxundostrokebegin();
+	voxundastrokesnap(x0,y0,x1,y1);
+	voxundostrokeend();
 }
 
-	//MODERN: clear the undo ring (frees snapshot memory)
+	//MODERN: clear all actions and any active stroke (frees snapshot memory)
 void voxundoclear ()
 {
-	long slot, i;
-
-	for(slot=0;slot<MODUNDDEPTH;slot++)
-		for(i=(mundx1[slot]-mundx0[slot])*(mundy1[slot]-mundy0[slot])-1;i>=0;i--)
-			if (mundptr[slot][i]) { voxdealloc(mundptr[slot][i]); mundptr[slot][i] = 0; }
+	long slot;
+	mundactive = 0;
+	for(slot=0;slot<MODUNDDEPTH;slot++) MODUNDfreeentry(slot,1);
 	mundnum = mundhead = 0;
 }
 

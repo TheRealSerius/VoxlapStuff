@@ -2,7 +2,7 @@
 // Drawn road graph for mapgen.cpp. Included after the PNG writer and before
 // the VXL writer. Layout polylines come from layout.h; shared node heights,
 // 1/8 profiles, 25x25 flat pads and four aligned marsh bridges are enforced here.
-// Dark centers are wider/recessed; brown roadsides have a 5-block verge and a 30-block grass blend.
+// Dark centers are wider/recessed; desaturated dusty roadsides have a 5-block verge and a 30-block blend.
 
 #include <queue>
 #include <limits>
@@ -573,9 +573,9 @@ static void roads_apply_pads() {
         ROAD_BASE_H[i] = H[i];
     }
 
-    // Full brown for five blocks beyond the 7-block road radius, then a smooth
-    // 30-block gradient back to the exact local grass color (12..42 from center).
-    // Water keeps its validated marsh palette. Rock/snow are applied afterwards.
+    // Full dusty #4F4C43 for five blocks beyond the 7-block road radius, then
+    // a smooth 30-block gradient back to the local color (12..42 from center).
+    // Water keeps its validated marsh palette. Rock/snow/silt are applied afterwards.
     ROAD_COLOR_FULL = ROAD_COLOR_BLEND = 0;
     for (int i = 0; i < N; i++) {
         const double d = colorDistance[i];
@@ -583,15 +583,15 @@ static void roads_apply_pads() {
         const int x = i % VSID, y = i / VSID;
         const unsigned packed = BASE_TOP[i];
         const Col local = col3((packed >> 16) & 255, (packed >> 8) & 255, packed & 255);
-        const double brownTint = fbm(x / 27.0, y / 27.0, 71.3, 3) * 18.0
-                               + noise3d(x / 7.0, y / 7.0, 72.4, 255) * 5.0;
-        const Col brown = col3(118.0 + brownTint,
-                               84.0 + brownTint * 0.62,
-                               54.0 + brownTint * 0.28);
+        const double dustTint = fbm(x / 27.0, y / 27.0, 71.3, 3) * 5.0
+                              + noise3d(x / 11.0, y / 11.0, 72.4, 255) * 3.0;
+        const Col dust = col3(79.0 + dustTint,
+                              76.0 + dustTint * 0.90,
+                              67.0 + dustTint * 0.75);
         const double blend = d <= ROAD_COLOR_START ? 0.0
                             : smoothstep((d - ROAD_COLOR_START) / ROAD_COLOR_GRADIENT);
         const double weight = 0.82 * (1.0 - blend);
-        BASE_TOP[i] = road_color(mixc(local, brown, weight));
+        BASE_TOP[i] = road_color(mixc(local, dust, weight));
         if (d <= ROAD_COLOR_START) ROAD_COLOR_FULL++; else ROAD_COLOR_BLEND++;
     }
     color_surface();
@@ -634,7 +634,10 @@ static void roads_stamp(const std::vector<RoadPoint> &pts, bool drawnBridge) {
                 TOP[i] = ROAD_BASE_TOP[i];
                 WATER[i] = ROAD_BASE_WATER[i];
                 BIOME[i] = ROAD_BASE_BIOME[i];
-                const unsigned asphalt = darkCenter ? road_rgb(65, 65, 71) : road_rgb(110, 105, 88);
+                Col asphaltColor = darkCenter ? col3(46, 44, 36) : col3(79, 76, 67);
+                const double flood = chernobyl_flood_at(i, ROAD_BASE_WATER[i] != 0);
+                asphaltColor = mixc(asphaltColor, col3(59, 64, 50), flood * 0.82);
+                const unsigned asphalt = road_color(asphaltColor);
                 if (kind == 1 || kind == 4) {
                     H[i] = surfaceZ;
                     TOP[i] = asphalt;
@@ -642,10 +645,10 @@ static void roads_stamp(const std::vector<RoadPoint> &pts, bool drawnBridge) {
                 } else if (kind == 2) {
                     RoadOverlay &ov = road_overlay_for(i);
                     ov.roadZ = surfaceZ; ov.roadColor = asphalt; ov.groundColor = ROAD_BASE_TOP[i];
-                    RoadInterval deck = { surfaceZ, surfaceZ + 1, road_rgb(105, 105, 100) };
+                    RoadInterval deck = { surfaceZ, surfaceZ + 1, road_rgb(85, 80, 73) };
                     ov.add.push_back(deck);
                     if (d < 1.3 && ((int)floor(pts[k].s) % 18 == 0) && ground >= surfaceZ + 2) {
-                        RoadInterval pillar = { surfaceZ + 2, std::min(ground, MAXZ - 1), road_rgb(119, 114, 105) };
+                        RoadInterval pillar = { surfaceZ + 2, std::min(ground, MAXZ - 1), road_rgb(101, 94, 83) };
                         ov.add.push_back(pillar);
                     }
                     TOP[i] = asphalt;
@@ -857,7 +860,7 @@ static void roads_report(FILE *f) {
             2.0 * ROAD_RADIUS, 2.0 * ROAD_DARK_RADIUS);
     fprintf(f, "road center recess=%d block; recess errors=%d (plateau remains flat)\n",
             ROAD_CENTER_DROP, ROAD_RECESS_ERRORS);
-    fprintf(f, "roadside color: full brown %.0f blocks beyond road edge, then %.0f-block gradient; centerline distances %.0f..%.0f; full/blend columns=%d/%d\n",
+    fprintf(f, "roadside color: full dusty #4F4C43 %.0f blocks beyond road edge, then %.0f-block gradient; centerline distances %.0f..%.0f; full/blend columns=%d/%d\n",
             ROAD_COLOR_VERGE, ROAD_COLOR_GRADIENT, ROAD_COLOR_START, ROAD_COLOR_END,
             ROAD_COLOR_FULL, ROAD_COLOR_BLEND);
     fprintf(f, "max road altitude all/mountain=%d/%d; longest land viaduct run=%.1f blocks\n",
@@ -878,3 +881,4 @@ static void roads_report(FILE *f) {
     fprintf(f, "road connectivity: %d/%d columns (%.2f%%)\n", ROAD_CONNECTED, ROAD_TOTAL,
             ROAD_TOTAL ? 100.0 * ROAD_CONNECTED / ROAD_TOTAL : 0.0);
 }
+

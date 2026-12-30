@@ -8,7 +8,9 @@
 // Coastal/inland rise and road grade are limited to 1 block per 8 blocks.
 // Roadside 25x25 flat pads widen at junctions. South/north grass gradient,
 // slope-based gray rock and scattered snow at altitude >=200; no baked lighting.
-// Road centers are 3 blocks wider/recessed; brown verges fade to grass over 30 blocks.
+// Road centers are 3 blocks wider/recessed; dusty verges fade over 30 blocks.
+// Chernobyl theme: flat urban/industrial/freight cores, desaturated concrete,
+// ballast and olive marsh colors, with an urban silt fringe beside the water.
 // Procedural undergrounds are disabled pending Simon's replacement assets.
 // VXL + PNG + debug CSV + report output. KVX model placement comes later.
 //
@@ -142,6 +144,7 @@ static float *DIST_PLATEAU_OUT = NULL;
 static int SNOW_COLUMNS = 0;
 
 #include "layout.h"
+#include "chernobyl.h"
 
 // Two-pass chamfer distance to the nearest set pixel, in map blocks.
 static void layout_distance(const unsigned char *mask, float *d) {
@@ -207,6 +210,7 @@ static void generate(unsigned int sd) {
     layout_distance(outsideMountain, DIST_MOUNTAIN_IN);
     free(outsideMountain);
     layout_distance(LAYOUT_PLATEAU, DIST_PLATEAU_OUT);
+    chernobyl_init();
 
     SNOW_COLUMNS = 0;
     const double pi = 3.14159265358979323846;
@@ -216,6 +220,7 @@ static void generate(unsigned int sd) {
             const bool water = LAYOUT_WATER[i] != 0;
             const bool mountain = LAYOUT_MOUNTAIN[i] != 0;
             const bool plateau = LAYOUT_PLATEAU[i] != 0;
+            chernobyl_evaluate(i, x, y, water, mountain, plateau);
 
             // One block of rise per eight blocks inland from every marsh shore.
             const double inland = (double)DIST_WATER[i] / 8.0;
@@ -237,6 +242,10 @@ static void generate(unsigned int sd) {
             }
             if (plateau && !water) h = 50.0; // altitude 205, perfectly flat
             if (water) h = Z_WATER;
+            if (!water && !mountain && !plateau && CHERNOBYL_FLAT[i] > 0.0F) {
+                const double w = CHERNOBYL_FLAT[i];
+                h = h * (1.0 - w) + chernobyl_target_z(i) * w;
+            }
             h = clampd(h, 45.0, water ? 255.0 : (double)Z_LAND_MAX);
             const int hi = water ? Z_WATER : (int)floor(h + 0.5);
             H[i] = hi;
@@ -248,24 +257,23 @@ static void generate(unsigned int sd) {
             else if (DIST_WATER[i] < 100.0F) BIOME[i] = BIOME_MARSH;
             else BIOME[i] = BIOME_PLAINS;
 
-            // Strong south/north identity plus multi-scale grass patches. All
-            // variation comes from color noise, never from baked sun/shadow light.
+            // Desaturated Chernobyl marsh: olive grass, moss and muddy banks.
+            // All variation comes from color noise, never baked sun/shadow light.
             const double latitude = (double)y / (VSID - 1);
             const double patch = clampd(0.5
                 + fbm(x / 155.0, y / 155.0, 21.3, 4) * 1.7
                 + noise3d(x / 41.0, y / 41.0, 20.2, 255) * 0.30, 0.0, 1.0);
-            const Col south = mixc(col3(148, 166, 66), col3(108, 138, 48), patch);
-            const Col north = mixc(col3(42, 84, 47), col3(22, 58, 35), patch);
-            // Voxlap north is -y (image top), so y=0 is dark north and
-            // y=VSID-1 is yellow-green south.
+            const Col south = mixc(col3(89, 96, 68), col3(74, 70, 52), patch);
+            const Col north = mixc(col3(61, 71, 47), col3(89, 96, 68), patch);
             Col c = mixc(north, south, latitude);
             const double tint = fbm(x / 61.0, y / 61.0, 22.4, 3) * 5.0
                               + noise3d(x / 13.0, y / 13.0, 23.8, 255) * 3.0;
-            c.r += tint * 0.55; c.g += tint * 0.85; c.b += tint * 0.25;
+            c.r += tint * 0.75; c.g += tint * 0.80; c.b += tint * 0.55;
             if (BIOME[i] == BIOME_MARSH)
-                c = mixc(c, col3(43 + tint * 0.3, 66 + tint * 0.4, 38), 0.42);
+                c = mixc(c, col3(74, 70, 52), 0.48); // #4A4634 marsh banks
             if (mountain && !water)
-                c = mixc(c, col3(74 + tint * 0.3, 100 + tint * 0.4, 62), 0.30);
+                c = mixc(c, col3(85, 80, 73), 0.38);
+            if (!water) c = chernobyl_color(i, x, y, c);
 
             if (water) {
                 // Preserve Simon's validated marsh water palette exactly.
@@ -281,6 +289,7 @@ static void generate(unsigned int sd) {
         }
     }
 
+    chernobyl_measure_base();
     for (int b = 0; b < BIOME_COUNT; b++) {
         BIOME_Z_MIN[b] = 256;
         BIOME_Z_MAX[b] = 0;
@@ -313,11 +322,13 @@ for (int y = 0; y < VSID; y++) {
         const int waterN = WATER[left] + WATER[right] + WATER[up] + WATER[down];
         Col c = col3((BASE_TOP[i] >> 16) & 255, (BASE_TOP[i] >> 8) & 255, BASE_TOP[i] & 255);
         if (WATER[i]) {
-            const double foam = clampd((4 - waterN) * 0.12, 0.0, 0.40);
-            c = mixc(c, col3(105, 140, 125), foam * 0.35);
+            // No foam or shore tint on water: keep the validated palette exact.
+            c = col3((BASE_TOP[i] >> 16) & 255, (BASE_TOP[i] >> 8) & 255, BASE_TOP[i] & 255);
         } else {
             if (waterN > 0 && slope < 2.5)
-                c = mixc(c, col3(150, 138, 96), 0.25 + waterN * 0.08);
+                c = mixc(c, col3(74, 70, 52), 0.25 + waterN * 0.08);
+            const double flood = chernobyl_flood_at(i, false);
+            if (flood > 0.0) c = mixc(c, col3(59, 64, 50), flood); // #3B4032 silt
             double rock = smoothstep((slope - 1.1) / 2.8);
             if (LAYOUT_MOUNTAIN[i]) rock = std::max(rock, smoothstep((slope - 0.8) / 2.2) * 0.75);
             const double gray = 112.0 + 28.0 * noise3d(x / 29.0, y / 29.0, 41.2, 255)
@@ -537,6 +548,15 @@ int main(int argc, char **argv) {
             biom[(y * P + x) * 3 + 0] = bpal[b][0];
             biom[(y * P + x) * 3 + 1] = bpal[b][1];
             biom[(y * P + x) * 3 + 2] = bpal[b][2];
+            const int zone = CHERNOBYL_ZONE[i];
+            if (zone != CHERNOBYL_ZONE_NONE && chernobyl_max_weight(i) > 0.20) {
+                const unsigned char zpal[CHERNOBYL_ZONE_COUNT][3] = {
+                    { 0, 0, 0 }, { 111, 107, 97 }, { 101, 94, 83 }, { 90, 75, 58 }
+                };
+                biom[(y * P + x) * 3 + 0] = zpal[zone][0];
+                biom[(y * P + x) * 3 + 1] = zpal[zone][1];
+                biom[(y * P + x) * 3 + 2] = zpal[zone][2];
+            }
             // Water debug uses the validated marsh colors. Layout debug follows
             // the drawing: green water, blue mountain, yellow plateau, red roads.
             int wr = 0, wg = 0, wb = 0, wn = 0;
@@ -612,7 +632,7 @@ int main(int argc, char **argv) {
     snprintf(path, sizeof(path), "%s\\report.txt", outdir);
     f = fopen(path, "wb");
     if (f) {
-        fprintf(f, "mapgen report - drawn marsh/mountain layout\nseed: %u\n", sd);
+        fprintf(f, "mapgen report - Chernobyl urban/industrial/freight theme on drawn layout\nseed: %u\n", sd);
         fprintf(f, "height z: min=%d max=%d; land z: min=%d max=%d; maximum land altitude=%d\n",
                 hmin, hmax, landMin, landMax, 255 - landMin);
         fprintf(f, "marsh water: drawn=%d columns (%.2f%%), remaining after roads=%d; type=marsh only, sea/river/delta=0\n",
@@ -628,6 +648,7 @@ int main(int argc, char **argv) {
                     BIOME_Z_MIN[b], BIOME_Z_MAX[b]);
         fprintf(f, "heightmap.csv: %d rows (debug only; client reads map.vxl; Calc row limit is 1048576)\n",
                 VSID * VSID);
+        chernobyl_report(f);
         roads_report(f);
         underground_report(f);
         fprintf(f, "total time: %.1fs\n", (double)(clock() - t0) / CLOCKS_PER_SEC);
@@ -636,3 +657,4 @@ int main(int argc, char **argv) {
     printf("done in %.1fs -> %s\n", (double)(clock() - t0) / CLOCKS_PER_SEC, outdir);
     return 0;
 }
+

@@ -1,4 +1,4 @@
-﻿#if 0
+#if 0
 voxed.exe: voxed.obj voxlap5.obj v5.obj kplib.obj winmain.obj voxed.c
 	link voxed voxlap5 v5 kplib winmain ddraw.lib dinput.lib dxguid.lib user32.lib gdi32.lib comdlg32.lib /opt:nowin98
 	del winmain.obj
@@ -2523,10 +2523,9 @@ static void MODERNplace () //MODERN: place a block on the aimed surface
 
 static void MODERNcolorblob () //MODERN: paint a color sphere (brush size), geometry unchanged
 {
-	long xx, yy, zz, m, j, rr;
+	long xx, yy, zz, m, j, rr, dirty = 0;
 	rr = (long)vx5.currad;
 	voxdontrestore();
-	voxundosnap(hit.x-rr,hit.y-rr,hit.x+rr+1,hit.y+rr+1); //MODERN: undoable
 	for(xx=hit.x-rr+1;xx<hit.x+rr;xx++)
 	{
 		if ((unsigned long)xx >= VSID) continue;
@@ -2540,7 +2539,11 @@ static void MODERNcolorblob () //MODERN: paint a color sphere (brush size), geom
 			for(zz=hit.z-m;zz<=hit.z+m;zz++)
 			{
 				j = getcube(xx,yy,zz);
-				if ((unsigned long)j >= 2) *(long *)j = vx5.curcol;
+				if (((unsigned long)j >= 2) && (*(long *)j != vx5.curcol))
+				{
+					if (!dirty) { voxundosnap(hit.x-rr,hit.y-rr,hit.x+rr+1,hit.y+rr+1); dirty = 1; } //one snapshot per repeated blob, only on real changes
+					*(long *)j = vx5.curcol;
+				}
 			}
 		}
 	}
@@ -2987,14 +2990,15 @@ static void MODERNinject (long dst, long held)
 //500ms pause, then one action every 150ms (place/destroy speed fix).
 //PAINT left (fast=2): one stroke per frame, with no initial or follow-up delay.
 //PAINT right/pipette (fast=1): no initial pause, then one action every 150ms.
-//Blobs (Shift+click) bypass this: 1 blob per click max, no repeat.
+//PAINT Shift+right/blob (channel 3, fast=1): immediate, then every 150ms.
+//Other blobs (Shift+click) bypass this: 1 blob per click max, no repeat.
 //Uses its own held-state tracker: the bstatus bits are consumed further
 //down the frame, so obstatus can't be trusted for edge detection.
-static long MODERNrepeat (long btn, long held, long fast) //btn: 1 = left, 2 = right
+static long MODERNrepeat (long btn, long held, long fast) //btn: 1 = left, 2 = right, 3 = paint Shift+right
 {
-	static long nxtclk[2] = {0,0}, iv[2] = {0,0}, washeld[2] = {0,0};
+	static long nxtclk[3] = {0,0,0}, iv[3] = {0,0,0}, washeld[3] = {0,0,0};
 	long i;
-	i = (btn == 1) ? 0 : 1;
+	i = (btn == 1) ? 0 : ((btn == 2) ? 1 : 2);
 	if (!held) { washeld[i] = 0; return(0); }
 	if (!washeld[i]) { washeld[i] = 1; iv[i] = (fast == 2) ? 0 : (fast ? 150 : 500); nxtclk[i] = totclk + iv[i]; return(1); }
 	if (totclk < nxtclk[i]) return(0);
@@ -5320,14 +5324,19 @@ void doframe ()
 			static long rblob = 0;
 			if ((keystatus[0x2a]) && (bstatus&2))
 			{
-				if ((!rblob) && (hind)) //1 blob per click, never repeated
+				if (paintmode)
 				{
-					if (paintmode) MODERNcolorblob();
-					else { hind = 0; thit[0] = hit; tsolid = -1; backtag = SETSPH; voxredraw(); }
+					if ((MODERNrepeat(3,1,1)) && (hind)) MODERNcolorblob(); //held LShift+RMB: immediate blob, then one every 150ms
+				}
+				else
+				{
+					MODERNrepeat(3,0,0);
+					if ((!rblob) && (hind)) //edit: 1 blob per click, never repeated
+						{ hind = 0; thit[0] = hit; tsolid = -1; backtag = SETSPH; voxredraw(); }
 				}
 				rblob = 1;
 			}
-			else rblob = 0;
+			else { rblob = 0; MODERNrepeat(3,0,0); }
 			if ((!(keystatus[0x2a])) && (MODERNrepeat(2,(bstatus&2) != 0,(paintmode != 0))))
 			{
 				if (paintmode) { if (hind) { vx5.curcol = *hind; if (backedup >= 0) { voxrestore(); voxredraw(); } sprintf(message,"Color lifted"); messagetimeout = totclk+4000; } } //pipette
@@ -5792,6 +5801,7 @@ long initapp (long argc, char **argv)
 #if 0
 !endif
 #endif
+
 
 
 

@@ -15,7 +15,7 @@ The 2048 map ships uncompressed inside the archive (no nested zip).
 - Automatic snapshots every 5 minutes when the voxel data changes, with at most
   20 snapshots per map. Camera movement alone does not create a snapshot.
 - Snapshots are stored beside `voxed.exe` in
-  `Snapshots\\<map>_<YYYY-MM-DD_HH-MM-SS>.vxl`, using `untitled` for an
+  `Snapshots\<map>_<YYYY-MM-DD_HH-MM-SS>.vxl`, using `untitled` for an
   unsaved map.
 - Left Shift+Backspace restores the latest snapshot after confirmation. When the
   undo history is empty, Backspace offers the same restore option. Restoring

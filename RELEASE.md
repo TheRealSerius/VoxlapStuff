@@ -1,28 +1,27 @@
-# Voxed Modern v1.3
+# Voxed Modern v1.4
 
-Everything ships in a single archive: `Voxed_Modern_v1.3.zip`.
+Everything ships in a single archive: `Voxed_Modern_v1.4.zip`.
 Extract it anywhere and you are ready to edit maps.
 The 2048 map ships uncompressed inside the archive (no nested zip).
 
-## What changed since v1.2.1
+## What changed since v1.3
 
-- Resizable window: drag the edges or use the maximize button. The mouse
-  no longer locks the window borders, and the cursor stays hidden over the
-  3D view only. Default size is 75% of the work area.
-- DPI awareness: no more black bands around the view on scaled displays.
-- Larger engine limits: rendering resolution raised from 1024x768 to
-  2048x1536, and the window can grow up to that size (capped to avoid
-  black bands).
-- Left Shift+F: save a floating object as .KVX. Detach a piece of the map,
-  aim at it, press Left Shift+F and choose a filename. The saved model can
-  be re-inserted with F and opened in Slab6. The KVX 255-color limit is
-  handled by keeping the most frequent colors and remapping the rest to
-  the nearest one. Vanilla F7 (save as .KV6) is unchanged.
-- Camera safety on map load: if the camera position stored in a .VXL is
-  inside solid voxels, it is automatically replaced above the terrain
-  instead of showing a black screen.
-- Ghost Town 2048 updated: a skyscraper now showcases the new maximum
-  build height.
+- Continuous Paint strokes and reliable physical Shift / right-mouse polling.
+  Left Shift + right mouse button repeats a color sphere every 150 ms while held.
+- Esc releases or recaptures the mouse. Camera look and editor mouse buttons are
+  suspended while it is released.
+- Undo now stores 8 complete user actions. A Paint stroke is undone as a whole,
+  from button press to release, including strokes crossing several map regions.
+- Automatic snapshots every 5 minutes when the voxel data changes, with at most
+  20 snapshots per map. Camera movement alone does not create a snapshot.
+- Snapshots are stored beside `voxed.exe` in
+  `Snapshots\\<map>_<YYYY-MM-DD_HH-MM-SS>.vxl`, using `untitled` for an
+  unsaved map.
+- Left Shift+Backspace restores the latest snapshot after confirmation. When the
+  undo history is empty, Backspace offers the same restore option. Restoring
+  clears the undo history; older snapshots can be opened with Alt+F2.
+- Right Shift+Backspace keeps the existing shortcut for removing the most recent
+  edit cursor.
 
 ## Highlights
 
@@ -30,7 +29,8 @@ The 2048 map ships uncompressed inside the archive (no nested zip).
 - Left Shift or mouse button 5 = fast camera movement (x4)
 - Extensible box: place or remove a voxel, then extend it with the arrow keys
   and Right Shift / Right Ctrl (voxel to line, line to plane, plane to volume)
-- EDIT / PAINT modes, auto-repeat on held buttons, 8-level undo (Backspace)
+- EDIT / PAINT modes, continuous painting, 8-action undo (Backspace)
+- Timestamped autosave snapshots every 5 minutes (Left Shift+Backspace to restore)
 - Blank startup map with a reference floor and zone grid lines (every 64 / 256
   / 512 voxels, red center lines across the middle)
 - Insert .VXL maps (up to 1024x1024, e.g. Ace of Spades 512x512 levels) as

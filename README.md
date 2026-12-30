@@ -53,6 +53,8 @@ The camera starts hovering above the center of the floor.
 
 
 **Keys are matched by physical position (scancodes): ZQSD on AZERTY = WASD on QWERTY.**  
+Press **Esc** to release or recapture the mouse. While the mouse is released,  
+camera look and editor mouse buttons are suspended; keyboard shortcuts remain available.
   
 
 
@@ -74,9 +76,9 @@ The camera starts hovering above the center of the floor.
 | ------------------- | -------------------------------------------------------------------------------------------------------------- | ------------------------------------------ |
 | Left click          | Place a block on the aimed surface: it becomes an extensible box (see below) marked by the blinking edit cursor | Apply the current color                    |
 | Right click         | Delete the aimed block: it becomes an extensible box (see below)                                               | Pipette: lift the color of the aimed voxel |
-| Hold a button       | Auto-repeat: immediate, then every 150 ms after a short delay (EDIT mode); no delay, every 150 ms (PAINT mode) | Same                                       |
+| Hold a button       | Auto-repeat: immediate, then every 150 ms after a short delay (EDIT mode); continuous painting, every 150 ms (PAINT mode) | Continuous painting; Shift + Right click repeats a color sphere every 150 ms |
 | Shift + Left click  | Add a sphere (blob) of the current brush radius, one per click                                                 | Paint a color sphere of the brush radius   |
-| Shift + Right click | Delete that sphere                                                                                             | -                                          |
+| Shift + Right click | Delete that sphere                                                                                             | Paint a color sphere; hold to repeat every 150 ms |
 
 
 ### Extensible box (EDIT mode)
@@ -105,7 +107,7 @@ discard it). Backspace undoes it like any other edit.
 | Arrow keys                 | Move the edit cursor                                                                                       |
 | Right Shift / Right Ctrl   | Cursor up / down                                                                                           |
 | O                          | Drop a floating cursor (shape tools need 2 or 3 of them)                                                   |
-| Shift+Backspace            | Remove the most recent cursor                                                                              |
+| Right Shift+Backspace      | Remove the most recent cursor                                                                              |
 | Middle click (wheel click) | Toggle CURSOR MOVE mode: the camera freezes and ZQSD / arrows / Space / Ctrl steer the edit cursor instead |
 
 
@@ -114,14 +116,29 @@ discard it). Backspace undoes it like any other edit.
 
 | Input          | Action                                                    |
 | -------------- | --------------------------------------------------------- |
-| Backspace      | Undo, step by step (history of the last 8 edits)          |
+| Backspace      | Undo the last user action (history of 8 actions)          |
+| Left Shift+Backspace | Restore the latest autosave snapshot, after confirmation |
 | \\ (backslash) | Revert / re-apply the live preview of the last shape edit |
 
 
 Backspace works everywhere, including while the color selector is open (it just  
 closes it). Every mouse edit is undoable: place / remove block, paint strokes,  
-blobs, shapes - each edit is one undo step. The history is cleared when a new  
-map is loaded.
+blobs, shapes. One complete Paint stroke, from button press to release, is one  
+undo step even when it crosses several map regions. The history holds the last  
+8 user actions and is cleared when a new map is loaded. If the history is empty,  
+Backspace offers to restore the latest snapshot instead.
+
+### Autosave snapshots (Windows)
+
+Every 5 minutes, Voxed saves a snapshot only when the voxel data has changed.  
+Camera movement alone does not create one. Up to 20 snapshots are kept per map,  
+in `Snapshots` beside `voxed.exe`. Files are named `<map>_<YYYY-MM-DD_HH-MM-SS>.vxl`,  
+or `untitled_<YYYY-MM-DD_HH-MM-SS>.vxl` for an unsaved map; a suffix is added if  
+needed to avoid overwriting a file.
+
+**Left Shift+Backspace** asks for confirmation before restoring the latest snapshot.  
+Restoring replaces the current map and clears the undo history, so it cannot be  
+undone. Older snapshots remain available through **Alt+F2** (load a .VXL file).
 
 ### Other keys
 

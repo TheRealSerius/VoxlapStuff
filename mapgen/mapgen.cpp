@@ -3,12 +3,13 @@
 // (Tom Dobrowolski / Ken Silverman, non-commercial license, see pyspades).
 // VXL slab writer follows the public-domain stb/nothings save_vxl() layout.
 //
-// New layout extracted from Simon's 2048x2048 drawing: one marsh water body,
-// drawn road graph with four aligned bridges, north-east mountain and flat plateau.
+// Terrain masks extracted from Simon's 2048x2048 drawing: one marsh water body,
+// north-east mountain and flat plateau. Roads now use an independent orthogonal
+// coarse grid with shared intersections and gentle flooded approaches.
 // Coastal/inland rise and road grade are limited to 1 block per 8 blocks.
-// Roadside 25x25 flat pads widen at junctions. South/north grass gradient,
-// slope-based gray rock and scattered snow at altitude >=200; no baked lighting.
-// Road centers are 3 blocks wider/recessed; dusty verges fade over 30 blocks.
+// No road height pads: constructible plots keep their terrain outside the 14-block road.
+// South/north olive gradient, slope-based gray rock and scattered snow; no baked lighting.
+// Flat road centers use the Chernobyl palette; dusty verges fade over 30 blocks.
 // Chernobyl theme: flat urban/industrial/freight cores, desaturated concrete,
 // ballast and olive marsh colors, with an urban silt fringe beside the water.
 // Procedural undergrounds are disabled pending Simon's replacement assets.
@@ -425,7 +426,7 @@ static void write_png(const char *path, int w, int h, const unsigned char *rgb) 
 }
 
 //------------------------- roads and undergrounds ---------------------------
-#include "roads.h"
+#include "grid_roads.h"
 #include "underground.h"
 
 //----------------------------- VXL writer ----------------------------------
@@ -557,8 +558,8 @@ int main(int argc, char **argv) {
                 biom[(y * P + x) * 3 + 1] = zpal[zone][1];
                 biom[(y * P + x) * 3 + 2] = zpal[zone][2];
             }
-            // Water debug uses the validated marsh colors. Layout debug follows
-            // the drawing: green water, blue mountain, yellow plateau, red roads.
+            // Water debug uses the validated marsh colors. Layout debug keeps the
+            // drawn terrain masks but shows the new orthogonal roads in red.
             int wr = 0, wg = 0, wb = 0, wn = 0;
             bool roadBlock = false;
             for (int yy = 0; yy < S; yy++)
@@ -632,7 +633,7 @@ int main(int argc, char **argv) {
     snprintf(path, sizeof(path), "%s\\report.txt", outdir);
     f = fopen(path, "wb");
     if (f) {
-        fprintf(f, "mapgen report - Chernobyl urban/industrial/freight theme on drawn layout\nseed: %u\n", sd);
+        fprintf(f, "mapgen report - Chernobyl theme, drawn terrain masks + orthogonal grid roads\nseed: %u\n", sd);
         fprintf(f, "height z: min=%d max=%d; land z: min=%d max=%d; maximum land altitude=%d\n",
                 hmin, hmax, landMin, landMax, 255 - landMin);
         fprintf(f, "marsh water: drawn=%d columns (%.2f%%), remaining after roads=%d; type=marsh only, sea/river/delta=0\n",

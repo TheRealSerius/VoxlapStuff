@@ -1,7 +1,7 @@
 name: Build Mapgen
 on:
   push:
-    branches: [main, mapgen-chernobyl-urban]
+    branches: [main, mapgen-chernobyl-urban, mapgen-chernobyl-grid]
     paths: ['mapgen/**', '.github/workflows/build-mapgen.yml']
   workflow_dispatch:
 permissions:

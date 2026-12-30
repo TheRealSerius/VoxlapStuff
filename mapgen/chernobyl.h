@@ -1,7 +1,8 @@
 #pragma once
 // Chernobyl / STALKER theme for the validated drawn layout.
-// Three flat constructible cores reuse the existing road graph: urban west,
-// industrial east of the marsh, and a freight yard along the south-east road.
+// Three flat constructible cores sit on the terrain masks: urban west,
+// industrial east of the marsh, and a freight yard in the south-east.
+// The independent orthogonal road grid crosses them without height pads.
 // Water, mountain and plateau masks are never reshaped. A shore fade preserves
 // the gentle 1/8 coastal profile; only the urban land fringe takes silt colors.
 
@@ -59,8 +60,8 @@ static double chernobyl_domain_weight(int x, int y, double cx, double cy,
 
 static void chernobyl_evaluate(int i, int x, int y, bool water,
                                bool mountain, bool plateau) {
-    // Centers are anchored to validated layout nodes: west urban nodes 8/14/16,
-    // eastern industrial nodes 24/30/34, southern freight nodes 37/38/39.
+    // Theme centers retained from the Chernobyl proposal; road geometry no
+    // longer depends on the old drawn nodes or polylines.
     const double urban = chernobyl_domain_weight(x, y, 600, 760, 460, 520, 61.7);
     const double industrial = chernobyl_domain_weight(x, y, 1400, 1320, 360, 360, 67.3);
     const double freight = chernobyl_domain_weight(x, y, 1500, 1740, 470, 220, 73.9);

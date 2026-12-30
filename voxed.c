@@ -580,7 +580,9 @@ static char *loadfileselect (char *mess, char *spec, char *defext)
 		/*OFN_PATHMUSTEXIST|OFN_FILEMUSTEXIST|*/ OFN_HIDEREADONLY,0,0,defext,0,0,0
 	};
 	fileselect1stcall = 0; //Let windows remember directory after 1st call
-	if (!GetOpenFileName(&ofn)) return(0); else return(fileselectnam);
+	resetkeyboard(); //MODERN: don't carry stale DirectInput keys into the modal dialog
+	i = GetOpenFileName(&ofn); resetkeyboard(); //key-up may have happened while the dialog owned focus
+	if (!i) return(0); else return(fileselectnam);
 }
 static char *savefileselect (char *mess, char *spec, char *defext)
 {
@@ -592,7 +594,9 @@ static char *savefileselect (char *mess, char *spec, char *defext)
 		OFN_PATHMUSTEXIST|OFN_FILEMUSTEXIST|OFN_HIDEREADONLY|OFN_OVERWRITEPROMPT,0,0,defext,0,0,0
 	};
 	fileselect1stcall = 0; //Let windows remember directory after 1st call
-	if (!GetSaveFileName(&ofn)) return(0); else return(fileselectnam);
+	resetkeyboard(); //MODERN: don't carry stale DirectInput keys into the modal dialog
+	i = GetSaveFileName(&ofn); resetkeyboard(); //key-up may have happened while the dialog owned focus
+	if (!i) return(0); else return(fileselectnam);
 }
 #endif
 
@@ -2978,7 +2982,8 @@ static void MODERNinject (long dst, long held)
 
 //MODERN: auto-repeat for held mouse buttons: 1st action immediate, then a
 //500ms pause, then one action every 150ms (place/destroy speed fix).
-//In PAINT mode (fast): no initial pause, then one action every 150ms.
+//PAINT left (fast=2): one stroke per frame, with no initial or follow-up delay.
+//PAINT right/pipette (fast=1): no initial pause, then one action every 150ms.
 //Blobs (Shift+click) bypass this: 1 blob per click max, no repeat.
 //Uses its own held-state tracker: the bstatus bits are consumed further
 //down the frame, so obstatus can't be trusted for edge detection.
@@ -2988,9 +2993,9 @@ static long MODERNrepeat (long btn, long held, long fast) //btn: 1 = left, 2 = r
 	long i;
 	i = (btn == 1) ? 0 : 1;
 	if (!held) { washeld[i] = 0; return(0); }
-	if (!washeld[i]) { washeld[i] = 1; iv[i] = fast ? 150 : 500; nxtclk[i] = totclk + iv[i]; return(1); }
+	if (!washeld[i]) { washeld[i] = 1; iv[i] = (fast == 2) ? 0 : (fast ? 150 : 500); nxtclk[i] = totclk + iv[i]; return(1); }
 	if (totclk < nxtclk[i]) return(0);
-	iv[i] = 150; nxtclk[i] = totclk + iv[i]; //EDIT follow-up delay halved to 150ms
+	iv[i] = (fast == 2) ? 0 : 150; nxtclk[i] = totclk + iv[i]; //continuous PAINT, otherwise 150ms
 	return(1);
 }
 
@@ -5293,9 +5298,9 @@ void doframe ()
 				lblob = 1;
 			}
 			else lblob = 0;
-			if ((!(keystatus[0x2a])) && (MODERNrepeat(1,(bstatus&1) != 0,(paintmode != 0))))
+			if ((!(keystatus[0x2a])) && (MODERNrepeat(1,(bstatus&1) != 0,paintmode ? 2 : 0)))
 			{
-				if (paintmode) { if (hind) { voxdontrestore(); voxundosnap(hit.x-1,hit.y-1,hit.x+2,hit.y+2); *hind = vx5.curcol; } } //paint color (MODERN: undoable)
+				if (paintmode) { if (hind) { voxdontrestore(); if (*hind != vx5.curcol) { voxundosnap(hit.x-1,hit.y-1,hit.x+2,hit.y+2); *hind = vx5.curcol; } } } //paint only real color changes: continuous repeat must not flood the undo ring
 				else MODERNplace(); //place block next to aimed surface
 			}
 			if (bstatus&1) bstatus &= ~1; //consume click
@@ -5769,4 +5774,5 @@ long initapp (long argc, char **argv)
 #if 0
 !endif
 #endif
+
 

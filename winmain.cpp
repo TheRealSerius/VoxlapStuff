@@ -2776,6 +2776,22 @@ static long keybuf[KEYBUFSIZ], keybufr = 0, keybufw = 0, keybufw2 = 0;
 char ext_keystatus[256]; // +TD
 char ext_mbstatus[8] = {0}; // +TD extended mouse button status
 long ext_mwheel = 0;
+
+//MODERN: DirectInput foreground can miss key-up events while a modal file
+//dialog owns the window. Clear latched state on focus/reacquire transitions,
+//then preserve only the Shift keys that are physically down right now.
+void resetkeyboard ()
+{
+	long i;
+	for(i=0;i<256;i++) { keystatus[i] = 0; ext_keystatus[i] = 0; }
+	shkeystatus = 0; keybufr = keybufw = keybufw2 = 0;
+	if (ActiveApp)
+	{
+		keystatus[0x2a] = ((GetAsyncKeyState(VK_LSHIFT)&0x8000) != 0);
+		keystatus[0x36] = ((GetAsyncKeyState(VK_RSHIFT)&0x8000) != 0);
+	}
+}
+
 #ifdef NOINPUT
 long mouse_acquire = 0;
 #else
@@ -2850,7 +2866,7 @@ long initkeyboard (HWND hwnd)
 	dipdw.diph.dwHow = DIPH_DEVICE;
 	dipdw.dwData = KBDBUFFERSIZE;
 	if ((hr = gpKeyboard->SetProperty(DIPROP_BUFFERSIZE,&dipdw.diph)) < 0) goto initkeyboard_bad;
-	if (kbd_acquire) { gpKeyboard->Acquire(); shkeystatus = 0; }
+	if (kbd_acquire) { gpKeyboard->Acquire(); resetkeyboard(); }
 	return(1);
 
 initkeyboard_bad:;
@@ -2872,7 +2888,7 @@ long readkeyboard ()
 	//if (hr == DI_BUFFEROVERFLOW) ?;
 	if ((hr == DIERR_INPUTLOST) || (hr == DIERR_NOTACQUIRED))
 	{
-		gpKeyboard->Acquire(); shkeystatus = 0;
+		gpKeyboard->Acquire(); resetkeyboard();
 		hr = gpKeyboard->GetDeviceData(sizeof(DIDEVICEOBJECTDATA),KbdBuffer,&dwItems,0);
 	}
 	if (hr < 0) return(0);
@@ -2888,6 +2904,14 @@ long readkeyboard ()
 		if (lpdidod->dwData&128) ext_keystatus[lpdidod->dwOfs] = 1|2;
 								  else ext_keystatus[lpdidod->dwOfs] &= ~1; // preserve bit 2 only
 	}
+	//MODERN: buffered DirectInput can miss Shift release during modal dialogs.
+	//Polling the physical state prevents a stale latched Shift after focus returns.
+	if (ActiveApp)
+	{
+		keystatus[0x2a] = ((GetAsyncKeyState(VK_LSHIFT)&0x8000) != 0);
+		keystatus[0x36] = ((GetAsyncKeyState(VK_RSHIFT)&0x8000) != 0);
+	}
+	else keystatus[0x2a] = keystatus[0x36] = 0;
 	return(dwItems);
 }
 
@@ -4431,7 +4455,7 @@ void setacquire (long mouse, long kbd)
 	}
 	if (kbd_acquire != kbd)
 	{
-		if (ActiveApp && gpKeyboard) { if (kbd) { gpKeyboard->Acquire(); shkeystatus = 0; } else gpKeyboard->Unacquire(); }
+		if (ActiveApp && gpKeyboard) { if (kbd) { gpKeyboard->Acquire(); resetkeyboard(); } else gpKeyboard->Unacquire(); }
 		kbd_acquire = kbd;
 	}
 }
@@ -4520,7 +4544,7 @@ long CALLBACK WindowProc (HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
 			break;
 		case WM_ACTIVATEAPP:
 			ActiveApp = (BOOL)wParam; //!((BOOL)HIWORD(wParam));
-			shkeystatus = 0;
+			resetkeyboard();
 #ifndef NOINPUT
 			gkillbstatus = 1;
 #endif
@@ -4530,7 +4554,7 @@ long CALLBACK WindowProc (HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
 			//ActiveApp = LOWORD(wParam); //((wParam&65535) != WA_INACTIVE);
 #ifndef NOINPUT
 			if (gpMouse) { if (ActiveApp && mouse_acquire) { gpMouse->Acquire(); gbstatus = 0; } else gpMouse->Unacquire(); }
-			if (gpKeyboard) { if (ActiveApp && kbd_acquire) { gpKeyboard->Acquire(); shkeystatus = 0; } else gpKeyboard->Unacquire(); }
+			if (gpKeyboard) { if (ActiveApp && kbd_acquire) { gpKeyboard->Acquire(); resetkeyboard(); } else gpKeyboard->Unacquire(); }
 #endif
 #ifndef NODRAW
 			if ((!fullscreen) && (ActiveApp) && (ddpal) && (ddsurf[0]))
@@ -4616,7 +4640,7 @@ long CALLBACK WindowProc (HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
 			}
 #ifndef NOINPUT
 			if (gpMouse) { if (ActiveApp && mouse_acquire) { gpMouse->Acquire(); gbstatus = 0; } else gpMouse->Unacquire(); }
-			if (gpKeyboard) { if (ActiveApp && kbd_acquire) { gpKeyboard->Acquire(); shkeystatus = 0; } else gpKeyboard->Unacquire(); }
+			if (gpKeyboard) { if (ActiveApp && kbd_acquire) { gpKeyboard->Acquire(); resetkeyboard(); } else gpKeyboard->Unacquire(); }
 #endif
 			break;
 		case WM_KEYDOWN:
@@ -5013,3 +5037,4 @@ int WINAPI WinMain (HINSTANCE hinst, HINSTANCE hpinst, LPSTR cmdline, int ncmdsh
 #endif
 	return(quitparam);
 }
+

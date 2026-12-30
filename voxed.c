@@ -1,4 +1,4 @@
-#if 0
+﻿#if 0
 voxed.exe: voxed.obj voxlap5.obj v5.obj kplib.obj winmain.obj voxed.c
 	link voxed voxlap5 v5 kplib winmain ddraw.lib dinput.lib dxguid.lib user32.lib gdi32.lib comdlg32.lib /opt:nowin98
 	del winmain.obj
@@ -5801,7 +5801,6 @@ long initapp (long argc, char **argv)
 #if 0
 !endif
 #endif
-
 
 
 

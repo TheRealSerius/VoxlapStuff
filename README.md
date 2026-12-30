@@ -76,9 +76,9 @@ camera look and editor mouse buttons are suspended; keyboard shortcuts remain av
 | ------------------- | -------------------------------------------------------------------------------------------------------------- | ------------------------------------------ |
 | Left click          | Place a block on the aimed surface: it becomes an extensible box (see below) marked by the blinking edit cursor | Apply the current color                    |
 | Right click         | Delete the aimed block: it becomes an extensible box (see below)                                               | Pipette: lift the color of the aimed voxel |
-| Hold a button       | Auto-repeat: immediate, then every 150 ms after a short delay (EDIT mode); continuous painting, every 150 ms (PAINT mode) | Continuous painting; Shift + Right click repeats a color sphere every 150 ms |
-| Shift + Left click  | Add a sphere (blob) of the current brush radius, one per click                                                 | Paint a color sphere of the brush radius   |
-| Shift + Right click | Delete that sphere                                                                                             | Paint a color sphere; hold to repeat every 150 ms |
+| Hold a button       | Auto-repeat: immediate, then every 150 ms after a short delay (EDIT mode); no delay, every frame (PAINT mode) | Continuous painting; Shift + Left/Right click repeats the brush every frame |
+| Shift + Left click  | Add a sphere (blob) of the current brush radius, one per click                                                 | Paint a color sphere; hold to repeat every frame in PAINT mode |
+| Shift + Right click | Delete that sphere                                                                                             | Paint a color sphere; hold to repeat every frame in PAINT mode |
 
 
 ### Extensible box (EDIT mode)

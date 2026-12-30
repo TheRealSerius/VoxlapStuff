@@ -3008,17 +3008,17 @@ static void MODERNinject (long dst, long held)
 
 //MODERN: auto-repeat for held mouse buttons: 1st action immediate, then a
 //500ms pause, then one action every 150ms (place/destroy speed fix).
-//PAINT left (fast=2): one stroke per frame, with no initial or follow-up delay.
+//PAINT simple left (fast=2): one application per frame, with no delay.
 //PAINT right/pipette (fast=1): no initial pause, then one action every 150ms.
-//PAINT Shift+right/blob (channel 3, fast=1): immediate, then every 150ms.
-//Other blobs (Shift+click) bypass this: 1 blob per click max, no repeat.
+//PAINT Shift+left/right brush (channels 4/3, fast=2): every frame, no delay.
+//Edit blobs (Shift+click) bypass repeat: 1 blob per click max.
 //Uses its own held-state tracker: the bstatus bits are consumed further
 //down the frame, so obstatus can't be trusted for edge detection.
-static long MODERNrepeat (long btn, long held, long fast) //btn: 1 = left, 2 = right, 3 = paint Shift+right
+static long MODERNrepeat (long btn, long held, long fast) //btn: 1 = left, 2 = right, 3 = paint Shift+right, 4 = paint Shift+left
 {
-	static long nxtclk[3] = {0,0,0}, iv[3] = {0,0,0}, washeld[3] = {0,0,0};
+	static long nxtclk[4] = {0,0,0,0}, iv[4] = {0,0,0,0}, washeld[4] = {0,0,0,0};
 	long i;
-	i = (btn == 1) ? 0 : ((btn == 2) ? 1 : 2);
+	i = (btn == 1) ? 0 : ((btn == 2) ? 1 : ((btn == 3) ? 2 : 3));
 	if (!held) { washeld[i] = 0; return(0); }
 	if (!washeld[i]) { washeld[i] = 1; iv[i] = (fast == 2) ? 0 : (fast ? 150 : 500); nxtclk[i] = totclk + iv[i]; return(1); }
 	if (totclk < nxtclk[i]) return(0);
@@ -5573,14 +5573,21 @@ void doframe ()
 			static long lblob = 0;
 			if ((keystatus[0x2a]) && (bstatus&1))
 			{
-				if ((!lblob) && (hind)) //1 blob per click, never repeated
+				if (paintmode)
 				{
-					if (paintmode) { MODERNpaintbegin(3); MODERNcolorblob(); } //paint: color brush with adjustable radius (wheel)
-					else { hind = 0; thit[0] = hit; tsolid = 0; backtag = SETSPH; voxredraw(); MODERNsetcurs(hit.x,hit.y,hit.z); } //edit: add blob (cursor at blob center)
+					if ((MODERNrepeat(4,1,2)) && (hind) && (paintaction == 3)) { MODERNpaintbegin(3); MODERNcolorblob(); } //held LShift+LMB: every frame, no delay
+				}
+				else
+				{
+					MODERNrepeat(4,0,0);
+					if ((!lblob) && (hind)) //edit: 1 blob per click, never repeated
+					{
+						hind = 0; thit[0] = hit; tsolid = 0; backtag = SETSPH; voxredraw(); MODERNsetcurs(hit.x,hit.y,hit.z); //edit: add blob (cursor at blob center)
+					}
 				}
 				lblob = 1;
 			}
-			else lblob = 0;
+			else { lblob = 0; MODERNrepeat(4,0,0); }
 			if ((!(keystatus[0x2a])) && (MODERNrepeat(1,(bstatus&1) != 0,paintmode ? 2 : 0)))
 			{
 				if (paintmode)
@@ -5603,7 +5610,7 @@ void doframe ()
 			{
 				if (paintmode)
 				{
-					if ((MODERNrepeat(3,1,1)) && (hind) && (paintaction == 2)) { MODERNpaintbegin(2); MODERNcolorblob(); } //held LShift+RMB: immediate blob, then one every 150ms
+					if ((MODERNrepeat(3,1,2)) && (hind) && (paintaction == 2)) { MODERNpaintbegin(2); MODERNcolorblob(); } //held LShift+RMB: every frame, no delay
 				}
 				else
 				{

@@ -1,27 +1,17 @@
-# Voxed Modern v1.4
+# Voxed Modern v1.5
 
-Everything ships in a single archive: `Voxed_Modern_v1.4.zip`.
+Everything ships in a single archive: `Voxed_Modern_v1.5.zip`.
 Extract it anywhere and you are ready to edit maps.
 The 2048 map ships uncompressed inside the archive (no nested zip).
 
-## What changed since v1.3
+## What changed since v1.4
 
-- Continuous Paint strokes and reliable physical Shift / right-mouse polling.
-  Left Shift + right mouse button repeats a color sphere every 150 ms while held.
-- Esc releases or recaptures the mouse. Camera look and editor mouse buttons are
-  suspended while it is released.
-- Undo now stores 8 complete user actions. A Paint stroke is undone as a whole,
-  from button press to release, including strokes crossing several map regions.
-- Automatic snapshots every 5 minutes when the voxel data changes, with at most
-  20 snapshots per map. Camera movement alone does not create a snapshot.
-- Snapshots are stored beside `voxed.exe` in
-  `Snapshots\<map>_<YYYY-MM-DD_HH-MM-SS>.vxl`, using `untitled` for an
-  unsaved map.
-- Left Shift+Backspace restores the latest snapshot after confirmation. When the
-  undo history is empty, Backspace offers the same restore option. Restoring
-  clears the undo history; older snapshots can be opened with Alt+F2.
-- Right Shift+Backspace keeps the existing shortcut for removing the most recent
-  edit cursor.
+- Left Shift+left mouse button now repeats the Paint brush, in addition to
+  Left Shift+right mouse button.
+- Both brush buttons apply one blob per frame with no initial or follow-up
+  delay, producing a continuous stroke instead of separated disks.
+- Simple Paint application remains continuous. Edit-mode repeat and the Paint
+  pipette are unchanged.
 
 ## Highlights
 
@@ -30,6 +20,7 @@ The 2048 map ships uncompressed inside the archive (no nested zip).
 - Extensible box: place or remove a voxel, then extend it with the arrow keys
   and Right Shift / Right Ctrl (voxel to line, line to plane, plane to volume)
 - EDIT / PAINT modes, continuous painting, 8-action undo (Backspace)
+- Shift+Left/Right brush: continuous painting every frame in PAINT mode
 - Timestamped autosave snapshots every 5 minutes (Left Shift+Backspace to restore)
 - Blank startup map with a reference floor and zone grid lines (every 64 / 256
   / 512 voxels, red center lines across the middle)

@@ -4,8 +4,9 @@
 // a 64-block routing grid allows terrain-aware deviations. Flooded approaches
 // descend at most one block per eight blocks; water stays at z=255 and fades
 // into the validated water color. No fixed-height bridges, smoothing or pads.
-// Land beside an at-grade road is terraced to one block above the carriageway;
-// tunnel roofs and water columns are never terraced.
+// Each road-enclosed land component is a fixed-height plateau. Roads are
+// open cuts below the adjacent plateaus; cliffs at zone boundaries are
+// intentional. Tunnel roofs and water columns are never terraced.
 
 #include <queue>
 #include <cmath>
@@ -593,10 +594,29 @@ static Col grid_water_road_color(int i, Col asphalt) {
     return mixc(flooded, water, fade);
 }
 
-static void grid_color_and_stamp() {
-    const int N = VSID * VSID;
-    // One pass computes the 42-block color/terrace field and the nearest
-    // centerline sample for the 14-block carriageway. No height pads are used.
+// Geometry, road-delimited plateaus and full-carriageway profile solving.
+// The routing graph above is unchanged. Every enclosed land component gets
+// one fixed height; roads are open cuts below the adjacent terrain, never
+// embankments. Cliffs between different plateau heights are intentional.
+
+static int *GRID_PLATEAU_ID = NULL;      // component id, -1 on roads/water
+static int *GRID_ROAD_INDEX = NULL;      // compact full-carriageway node index
+static int *GRID_REQUIRED_Z = NULL;      // minimum road z from nearby land
+static int *GRID_ROAD_IZ = NULL;         // final integer z per road node
+static std::vector<int> GRID_ROAD_NODES;
+static std::vector<int> GRID_PLATEAU_TARGET;
+static std::vector<int> GRID_PLATEAU_SIZE;
+static std::vector<unsigned char> GRID_PLATEAU_EXTERIOR;
+static int GRID_PLATEAU_COUNT = 0;
+static int ROAD_PLATEAU_INTERNAL_STEP = 0;
+static int ROAD_FULL_MAX_STEP = 0, ROAD_FULL_EDGE_VIOLATIONS = 0;
+static int ROAD_LOWER_VIOLATIONS = 0, ROAD_LOWER_CONTINUOUS_VIOLATIONS = 0;
+static int ROAD_SHOULDER_ABOVE1 = 0, ROAD_PLATEAU_INTERIOR_COUNT = 0;
+static double ROAD_FULL_CONTINUOUS_MAX = 0.0;
+
+// Compute only the distance/nearest-center fields. This is independent of
+// heights and must happen before finding the land components.
+static void grid_compute_geometry() {
     for (size_t l = 0; l < GRID_LINES.size(); l++)
         for (size_t r = 0; r < GRID_LINES[l].runs.size(); r++) {
             const std::vector<int> &pts = GRID_LINES[l].runs[r];
@@ -621,7 +641,233 @@ static void grid_color_and_stamp() {
                 }
             }
         }
+}
 
+// Find the actual enclosed regions outside the 14-block carriageway. Any
+// component touching the map boundary is exterior and keeps its natural
+// terrain. Interior components receive the rounded median of their original
+// height, capped at z=253 so a one-block recess remains possible on land.
+static void grid_build_plateaus() {
+    const int N = VSID * VSID;
+    GRID_PLATEAU_ID = (int *)malloc(sizeof(int) * N);
+    GRID_ROAD_INDEX = (int *)malloc(sizeof(int) * N);
+    if (!GRID_PLATEAU_ID || !GRID_ROAD_INDEX) {
+        fprintf(stderr, "grid plateaus: out of memory\n"); exit(1);
+    }
+    for (int i = 0; i < N; i++) {
+        GRID_PLATEAU_ID[i] = -1;
+        GRID_ROAD_INDEX[i] = -1;
+        ROAD_TERRACE[i] = 0;
+    }
+    GRID_PLATEAU_TARGET.clear();
+    GRID_PLATEAU_SIZE.clear();
+    GRID_PLATEAU_EXTERIOR.clear();
+    std::vector<int> queue;
+    for (int start = 0; start < N; start++) {
+        if (GRID_PLATEAU_ID[start] >= 0 || GRID_NEAREST[start] >= 0 || ROAD_BASE_WATER[start]) continue;
+        const int id = (int)GRID_PLATEAU_TARGET.size();
+        GRID_PLATEAU_TARGET.push_back(-1);
+        GRID_PLATEAU_SIZE.push_back(0);
+        GRID_PLATEAU_EXTERIOR.push_back(0);
+        queue.clear();
+        queue.push_back(start);
+        GRID_PLATEAU_ID[start] = id;
+        bool exterior = false;
+        for (size_t q = 0; q < queue.size(); q++) {
+            const int i = queue[q], x = i % VSID, y = i / VSID;
+            if (x == 0 || y == 0 || x == VSID - 1 || y == VSID - 1) exterior = true;
+            const int nb[4] = { x > 0 ? i - 1 : -1, x < VSID - 1 ? i + 1 : -1,
+                                y > 0 ? i - VSID : -1, y < VSID - 1 ? i + VSID : -1 };
+            for (int k = 0; k < 4; k++) {
+                const int j = nb[k];
+                if (j < 0 || GRID_PLATEAU_ID[j] >= 0 || GRID_NEAREST[j] >= 0 || ROAD_BASE_WATER[j]) continue;
+                GRID_PLATEAU_ID[j] = id;
+                queue.push_back(j);
+            }
+        }
+        GRID_PLATEAU_SIZE[id] = (int)queue.size();
+        GRID_PLATEAU_EXTERIOR[id] = exterior ? 1 : 0;
+        if (exterior) continue;
+        int hist[256] = { 0 };
+        for (size_t q = 0; q < queue.size(); q++)
+            hist[road_iclamp(ROAD_BASE_H[queue[q]], 0, 255)]++;
+        const int rankLo = ((int)queue.size() - 1) / 2, rankHi = (int)queue.size() / 2;
+        int accumulated = 0, lo = -1, hi = -1;
+        for (int z = 0; z < 256; z++) {
+            accumulated += hist[z];
+            if (lo < 0 && accumulated > rankLo) lo = z;
+            if (accumulated > rankHi) { hi = z; break; }
+        }
+        if (lo < 0 || hi < 0) { lo = hi = 254; }
+        const int target = road_iclamp((lo + hi + 1) / 2, 45, 253);
+        GRID_PLATEAU_TARGET[id] = target;
+        for (size_t q = 0; q < queue.size(); q++) {
+            const int i = queue[q];
+            H[i] = target;
+            ROAD_TERRACE[i] = 1;
+        }
+    }
+    GRID_PLATEAU_COUNT = (int)GRID_PLATEAU_TARGET.size();
+    ROAD_PLATEAU_INTERIOR_COUNT = 0;
+    for (size_t id = 0; id < GRID_PLATEAU_TARGET.size(); id++)
+        if (GRID_PLATEAU_TARGET[id] >= 0) ROAD_PLATEAU_INTERIOR_COUNT++;
+
+    // A land column at z=254 cannot have a one-block road recess while also
+    // respecting the land maximum z=254. Raise only the narrow exterior
+    // shoulder band by one block in altitude; fixed plateau targets are <=253.
+    for (int i = 0; i < N; i++) {
+        if (GRID_NEAREST[i] >= 0 || ROAD_BASE_WATER[i]) continue;
+        if (GRID_COLOR_D[i] <= ROAD_RADIUS + 8.0 && H[i] >= 254) H[i] = 253;
+    }
+    color_surface();
+
+    GRID_ROAD_NODES.clear();
+    for (int i = 0; i < N; i++) if (GRID_NEAREST[i] >= 0) {
+        GRID_ROAD_INDEX[i] = (int)GRID_ROAD_NODES.size();
+        GRID_ROAD_NODES.push_back(i);
+    }
+}
+
+// Dijkstra envelope on the complete road-column graph. Edge length is one
+// block and the grade is 1/8. For the lower envelope we solve the nonnegative
+// transformed problem V=min(255-lower_j+distance/8), then L=255-V.
+static void grid_road_envelope(const std::vector<double> &initial, std::vector<double> &out) {
+    const int n = (int)GRID_ROAD_NODES.size();
+    const double infinity = std::numeric_limits<double>::infinity();
+    typedef std::pair<double, int> QueueEntry;
+    std::priority_queue<QueueEntry, std::vector<QueueEntry>, std::greater<QueueEntry> > queue;
+    out.assign(n, infinity);
+    for (int k = 0; k < n; k++) {
+        out[k] = initial[k];
+        queue.push(QueueEntry(out[k], k));
+    }
+    while (!queue.empty()) {
+        const double distance = queue.top().first;
+        const int a = queue.top().second;
+        queue.pop();
+        if (distance != out[a]) continue;
+        const int i = GRID_ROAD_NODES[a], x = i % VSID, y = i / VSID;
+        const int nb[4] = { x > 0 ? i - 1 : -1, x < VSID - 1 ? i + 1 : -1,
+                            y > 0 ? i - VSID : -1, y < VSID - 1 ? i + VSID : -1 };
+        for (int d = 0; d < 4; d++) {
+            const int j = nb[d];
+            if (j < 0) continue;
+            const int b = GRID_ROAD_INDEX[j];
+            if (b < 0) continue;
+            const double candidate = distance + ROAD_GRADE_LIMIT;
+            if (candidate + 0.000000001 < out[b]) {
+                out[b] = candidate;
+                queue.push(QueueEntry(candidate, b));
+            }
+        }
+    }
+}
+
+static void grid_solve_full_road_profiles() {
+    const int N = VSID * VSID;
+    const int n = (int)GRID_ROAD_NODES.size();
+    if (n <= 0) { fprintf(stderr, "grid plateaus: empty road graph\n"); exit(1); }
+
+    // Separable maximum filter over the non-road land around each road
+    // column. Radius 8 covers the shoulder of the 14-block carriageway.
+    int *constraint = (int *)calloc(N, sizeof(int));
+    int *temporary = (int *)calloc(N, sizeof(int));
+    GRID_REQUIRED_Z = (int *)calloc(N, sizeof(int));
+    if (!constraint || !temporary || !GRID_REQUIRED_Z) {
+        fprintf(stderr, "grid plateaus: out of memory\n"); exit(1);
+    }
+    for (int i = 0; i < N; i++) {
+        if (GRID_NEAREST[i] < 0 && !ROAD_BASE_WATER[i])
+            constraint[i] = road_iclamp(H[i] + 1, 45, 254);
+    }
+    const int radius = 8;
+    for (int y = 0; y < VSID; y++) for (int x = 0; x < VSID; x++) {
+        int best = 0;
+        const int x0 = std::max(0, x - radius), x1 = std::min(VSID - 1, x + radius);
+        for (int xx = x0; xx <= x1; xx++) best = std::max(best, constraint[y * VSID + xx]);
+        temporary[y * VSID + x] = best;
+    }
+    for (int y = 0; y < VSID; y++) for (int x = 0; x < VSID; x++) {
+        int best = 0;
+        const int y0 = std::max(0, y - radius), y1 = std::min(VSID - 1, y + radius);
+        for (int yy = y0; yy <= y1; yy++) best = std::max(best, temporary[yy * VSID + x]);
+        GRID_REQUIRED_Z[y * VSID + x] = best;
+    }
+    free(constraint); free(temporary);
+
+    std::vector<int> lower(n, 45);
+    std::vector<double> desired(n, 45.0), initial(n, 0.0), upper, lowerEnvelope;
+    GRID_ROAD_IZ = (int *)malloc(sizeof(int) * n);
+    if (!GRID_ROAD_IZ) { fprintf(stderr, "grid plateaus: out of memory\n"); exit(1); }
+    for (int k = 0; k < n; k++) {
+        const int i = GRID_ROAD_NODES[k];
+        if (ROAD_BASE_WATER[i]) {
+            lower[k] = 255;
+            desired[k] = 255.0;
+            continue;
+        }
+        int lo = GRID_REQUIRED_Z[i];
+        if (lo <= 0) lo = H[i] + 1;
+        lower[k] = road_iclamp(lo, 45, 254);
+        const int c = GRID_NEAREST[i];
+        const double baseDesired = c >= 0 ? GRID_DESIRED[c] : (double)H[i];
+        desired[k] = clampd(std::max(baseDesired, (double)lower[k]), 45.0, 255.0);
+    }
+    for (int k = 0; k < n; k++) initial[k] = desired[k];
+    grid_road_envelope(initial, upper);
+    for (int k = 0; k < n; k++) initial[k] = 255.0 - (double)lower[k];
+    grid_road_envelope(initial, lowerEnvelope);
+
+    std::vector<double> continuous(n, 0.0);
+    ROAD_FULL_CONTINUOUS_MAX = 0.0;
+    ROAD_LOWER_VIOLATIONS = 0;
+    ROAD_LOWER_CONTINUOUS_VIOLATIONS = 0;
+    for (int k = 0; k < n; k++) {
+        const int i = GRID_ROAD_NODES[k];
+        double z = clampd(std::max(upper[k], 255.0 - lowerEnvelope[k]), 45.0, 255.0);
+        if (ROAD_BASE_WATER[i]) z = 255.0;
+        continuous[k] = z;
+        if (z + 0.000001 < (double)lower[k]) ROAD_LOWER_CONTINUOUS_VIOLATIONS++;
+        int q = (int)floor(z + 0.5);
+        q = ROAD_BASE_WATER[i] ? 255 : road_iclamp(q, lower[k], 254);
+        GRID_ROAD_IZ[k] = q;
+        if (q < lower[k]) ROAD_LOWER_VIOLATIONS++;
+    }
+    // Centerline values are retained for the established report and audits.
+    for (int i = 0; i < N; i++) if (GRID_CENTER[i]) {
+        const int k = GRID_ROAD_INDEX[i];
+        if (k >= 0) GRID_IZ[i] = GRID_ROAD_IZ[k];
+        else GRID_IZ[i] = road_iclamp((int)floor(GRID_DESIRED[i] + 0.5), 45,
+                                     ROAD_BASE_WATER[i] ? 255 : 254);
+    }
+    ROAD_FULL_MAX_STEP = 0;
+    ROAD_FULL_EDGE_VIOLATIONS = 0;
+    for (int k = 0; k < n; k++) {
+        const int i = GRID_ROAD_NODES[k], x = i % VSID, y = i / VSID;
+        const int nb[2] = { x < VSID - 1 ? i + 1 : -1, y < VSID - 1 ? i + VSID : -1 };
+        for (int d = 0; d < 2; d++) {
+            const int j = nb[d];
+            if (j < 0) continue;
+            const int b = GRID_ROAD_INDEX[j];
+            if (b < 0) continue;
+            const double cd = fabs(continuous[k] - continuous[b]);
+            ROAD_FULL_CONTINUOUS_MAX = std::max(ROAD_FULL_CONTINUOUS_MAX, cd);
+            const int delta = abs(GRID_ROAD_IZ[k] - GRID_ROAD_IZ[b]);
+            ROAD_FULL_MAX_STEP = std::max(ROAD_FULL_MAX_STEP, delta);
+            if (delta > 1) ROAD_FULL_EDGE_VIOLATIONS++;
+        }
+    }
+    ROAD_CONTINUOUS_MAX_STEP = ROAD_FULL_CONTINUOUS_MAX;
+    grid_measure_integer_grade();
+    ROAD_INTEGER_FALLBACK = 0;
+    free(GRID_REQUIRED_Z); GRID_REQUIRED_Z = NULL;
+}
+
+// Color the roads and stamp the solved full-carriageway heights. All land
+// roads are ordinary open-cut columns; no fill, viaduct or tunnel overlay is
+// created. Water keeps its established palette and fixed z=255 behavior.
+static void grid_color_and_stamp() {
+    const int N = VSID * VSID;
     ROAD_COLOR_FULL = ROAD_COLOR_BLEND = 0;
     for (int j = 0; j < N; j++) {
         const double d = GRID_COLOR_D[j];
@@ -643,99 +889,31 @@ static void grid_color_and_stamp() {
     for (int j = 0; j < N; j++) {
         const int c = GRID_NEAREST[j];
         if (c < 0) continue;
-        const int ground = ROAD_BASE_H[j];
-        const int rz = road_iclamp(GRID_IZ[c], 45, ROAD_BASE_WATER[j] ? Z_WATER : Z_LAND_MAX);
-        int surfaceZ = rz;
-        int kind = 1;
-        if (ROAD_BASE_WATER[j]) { kind = 5; surfaceZ = Z_WATER; }
-        else {
-            const int fill = ground - surfaceZ;
-            const int cut = surfaceZ - ground;
-            if (fill > 4) kind = 4;
-            else if (cut >= ROAD_TUNNEL_CLEARANCE + 1) kind = 3;
-        }
-        ROAD[j] = (unsigned char)kind;
+        const int k = GRID_ROAD_INDEX[j];
+        if (k < 0) continue;
+        const int surfaceZ = GRID_ROAD_IZ[k];
         ROAD_Z[j] = surfaceZ;
-        ROAD_PROFILE_Z[j] = rz;
-        H[j] = ground;
+        ROAD_PROFILE_Z[j] = surfaceZ;
         TOP[j] = ROAD_BASE_TOP[j];
         WATER[j] = ROAD_BASE_WATER[j];
         BIOME[j] = ROAD_BASE_BIOME[j];
         road_clear_overlay(j);
         const Col asphalt = grid_asphalt_color(j, ROAD_D[j]);
-        if (kind == 1 || kind == 4) {
-            H[j] = surfaceZ;
-            TOP[j] = road_color(asphalt);
-        } else if (kind == 3) {
-            RoadOverlay &ov = road_overlay_for(j);
-            ov.roadZ = surfaceZ; ov.roadColor = road_color(asphalt); ov.groundColor = ROAD_BASE_TOP[j];
-            const int z0 = std::max(0, surfaceZ - ROAD_TUNNEL_CLEARANCE);
-            const int z1 = surfaceZ - 1;
-            if (z1 >= z0) {
-                RoadInterval air = { z0, z1, 0 };
-                ov.cut.push_back(air);
-            }
-        } else if (kind == 5) {
+        if (ROAD_BASE_WATER[j]) {
+            ROAD[j] = 5;
             H[j] = Z_WATER;
             WATER[j] = 1;
             BIOME[j] = BIOME_WATER;
             TOP[j] = road_color(grid_water_road_color(j, asphalt));
+        } else {
+            // Open cut: the neighboring plateau remains at its fixed height,
+            // while this carriageway column is lower by at least one block.
+            ROAD[j] = 1;
+            H[j] = surfaceZ;
+            WATER[j] = 0;
+            TOP[j] = road_color(asphalt);
         }
     }
-}
-
-// Turn the terrain beside at-grade roads into road-delimited shelves. The
-// carriageway keeps its solved profile; the adjacent land is at roadZ-1,
-// which is one block higher in altitude because voxlap z grows downwards.
-// Tunnel centers and water are excluded so their roofs and palette survive.
-static void grid_terrace_column(int j, int z) {
-    if (!ROAD_TERRACE[j]) {
-        ROAD_TERRACE[j] = 1;
-        ROAD_TERRACE_COLUMNS++;
-        if (LAYOUT_MOUNTAIN[j] || LAYOUT_PLATEAU[j]) ROAD_TERRACE_PROTECTED++;
-    }
-    H[j] = z;
-}
-
-static void grid_terrace_terrain() {
-    const int N = VSID * VSID;
-    ROAD_TERRACE_COLUMNS = 0;
-    ROAD_TERRACE_ROAD_COLUMNS = 0;
-    ROAD_TERRACE_PROTECTED = 0;
-
-    // A former embankment is no longer an added road structure: its shoulder
-    // terrain is raised to meet it, so it becomes an ordinary terraced road.
-    for (int i = 0; i < N; i++) if (ROAD[i] == 4) {
-        ROAD[i] = 1;
-        ROAD_TERRACE_ROAD_COLUMNS++;
-    }
-
-    for (int j = 0; j < N; j++) {
-        if (ROAD[j] || ROAD_BASE_WATER[j]) continue;
-        const int c = GRID_TERRACE_NEAREST[j];
-        if (c < 0 || GRID_COLOR_D[j] > ROAD_TERRACE_RADIUS) continue;
-        if (ROAD[c] == 3 || ROAD[c] == 5) continue;
-        const int z = road_iclamp(GRID_IZ[c] - ROAD_CENTER_DROP, 45, Z_LAND_MAX);
-        grid_terrace_column(j, z);
-    }
-
-    // Enforce the one-block recess at every immediate land shoulder, including
-    // shoulders outside the 42-block shelf and at changes between road profiles.
-    for (int i = 0; i < N; i++) {
-        if (ROAD[i] != 1 || ROAD_BASE_WATER[i]) continue;
-        const int x = i % VSID, y = i / VSID;
-        const int nb[4] = { x > 0 ? i - 1 : -1, x < VSID - 1 ? i + 1 : -1,
-                            y > 0 ? i - VSID : -1, y < VSID - 1 ? i + VSID : -1 };
-        for (int k = 0; k < 4; k++) {
-            const int j = nb[k];
-            if (j < 0 || ROAD[j] || ROAD_BASE_WATER[j]) continue;
-            const int z = road_iclamp(ROAD_Z[i] - ROAD_CENTER_DROP, 45, Z_LAND_MAX);
-            if (H[j] > z) grid_terrace_column(j, z);
-        }
-    }
-
-    // Height changes alter rock/snow and exposed faces. Recompute the terrain
-    // colors, then restore the already stamped asphalt/water surface colors.
     std::vector<unsigned> savedTop(N, 0);
     for (int i = 0; i < N; i++) if (ROAD[i]) savedTop[i] = TOP[i];
     color_surface();
@@ -747,9 +925,12 @@ static void grid_finalize() {
     ROAD_TOTAL = 0; ROAD_MAX_ALT = 0; ROAD_FLOODED_LAND = 0;
     ROAD_DEEP_WATER_COLOR_ERRORS = 0; ROAD_PROTECTED_ERRORS = 0; ROAD_PLATEAU_ERRORS = 0;
     ROAD_RELIEF_COLUMNS = 0; ROAD_TUNNEL_CLEARANCE_ERRORS = 0;
-    ROAD_TERRACE_CHANGED = 0; ROAD_TERRACE_DELTA_MIN = 0; ROAD_TERRACE_DELTA_MAX = 0;
-    ROAD_SHOULDER_PAIRS = 0; ROAD_SHOULDER_ERRORS = 0;
+    ROAD_TERRACE_COLUMNS = 0; ROAD_TERRACE_CHANGED = 0; ROAD_TERRACE_PROTECTED = 0;
+    ROAD_TERRACE_ROAD_COLUMNS = 0;
+    ROAD_TERRACE_DELTA_MIN = 0; ROAD_TERRACE_DELTA_MAX = 0;
+    ROAD_SHOULDER_PAIRS = 0; ROAD_SHOULDER_ERRORS = 0; ROAD_SHOULDER_ABOVE1 = 0;
     ROAD_RECESS_MIN = 256; ROAD_RECESS_MAX = -256;
+    ROAD_PLATEAU_INTERNAL_STEP = 0;
     for (int k = 0; k < 6; k++) ROAD_COUNTS[k] = 0;
     for (int z = 0; z < CHERNOBYL_ZONE_COUNT; z++) {
         ROAD_PLOT_COUNT[z] = 0; ROAD_PLOT_MIN[z] = 256; ROAD_PLOT_MAX[z] = 0; ROAD_PLOT_STEP[z] = 0;
@@ -767,14 +948,17 @@ static void grid_finalize() {
         }
         if (ROAD[i] && (LAYOUT_MOUNTAIN[i] || LAYOUT_PLATEAU[i])) ROAD_RELIEF_COLUMNS++;
         if (ROAD_TERRACE[i] && !ROAD[i] && !ROAD_BASE_WATER[i]) {
+            ROAD_TERRACE_COLUMNS++;
             const int delta = H[i] - ROAD_BASE_H[i];
             if (delta) ROAD_TERRACE_CHANGED++;
             ROAD_TERRACE_DELTA_MIN = std::min(ROAD_TERRACE_DELTA_MIN, delta);
             ROAD_TERRACE_DELTA_MAX = std::max(ROAD_TERRACE_DELTA_MAX, delta);
+            if (LAYOUT_MOUNTAIN[i] || LAYOUT_PLATEAU[i]) ROAD_TERRACE_PROTECTED++;
         }
-        // Terraces intentionally override the old flat plateau height near roads.
-        if (LAYOUT_PLATEAU[i] && !ROAD_BASE_WATER[i] && !ROAD[i] && !ROAD_TERRACE[i] && H[i] != 50)
-            ROAD_PLATEAU_ERRORS++;
+        // The old drawn summit mask is retained only outside the new plateaus
+        // and the narrow road-shoulder adjustment band.
+        if (LAYOUT_PLATEAU[i] && !ROAD_BASE_WATER[i] && !ROAD[i] && !ROAD_TERRACE[i] &&
+            GRID_COLOR_D[i] > ROAD_RADIUS + 8.0 && H[i] != 50) ROAD_PLATEAU_ERRORS++;
         const int zone = CHERNOBYL_CORE[i];
         if (zone && !ROAD[i] && !ROAD_BASE_WATER[i]) {
             ROAD_PLOT_COUNT[zone]++;
@@ -785,6 +969,15 @@ static void grid_finalize() {
                 ROAD_PLOT_STEP[zone] = std::max(ROAD_PLOT_STEP[zone], abs(H[i] - H[i + 1]));
             if (y + 1 < VSID && CHERNOBYL_CORE[i + VSID] == zone && !ROAD[i + VSID])
                 ROAD_PLOT_STEP[zone] = std::max(ROAD_PLOT_STEP[zone], abs(H[i] - H[i + VSID]));
+        }
+        // Direct audit of the user's requested fixed-height islands.
+        const int id = GRID_PLATEAU_ID[i];
+        if (id >= 0 && GRID_PLATEAU_TARGET[id] >= 0 && !ROAD[i] && !ROAD_BASE_WATER[i]) {
+            const int x = i % VSID, y = i / VSID;
+            if (x + 1 < VSID && GRID_PLATEAU_ID[i + 1] == id)
+                ROAD_PLATEAU_INTERNAL_STEP = std::max(ROAD_PLATEAU_INTERNAL_STEP, abs(H[i] - H[i + 1]));
+            if (y + 1 < VSID && GRID_PLATEAU_ID[i + VSID] == id)
+                ROAD_PLATEAU_INTERNAL_STEP = std::max(ROAD_PLATEAU_INTERNAL_STEP, abs(H[i] - H[i + VSID]));
         }
         if (!ROAD[i]) continue;
         const int kind = ROAD[i];
@@ -805,10 +998,22 @@ static void grid_finalize() {
         }
     }
 
-    // Audit the actual final heights, not just the intended terrace profile.
+    // Audit actual final shoulders and every adjacent pair of road columns.
+    ROAD_FULL_MAX_STEP = 0; ROAD_FULL_EDGE_VIOLATIONS = 0;
     for (int i = 0; i < N; i++) {
-        if (ROAD[i] != 1 || ROAD_BASE_WATER[i]) continue;
+        if (!ROAD[i]) continue;
         const int x = i % VSID, y = i / VSID;
+        if (x + 1 < VSID && ROAD[i + 1]) {
+            const int d = abs(ROAD_Z[i] - ROAD_Z[i + 1]);
+            ROAD_FULL_MAX_STEP = std::max(ROAD_FULL_MAX_STEP, d);
+            if (d > 1) ROAD_FULL_EDGE_VIOLATIONS++;
+        }
+        if (y + 1 < VSID && ROAD[i + VSID]) {
+            const int d = abs(ROAD_Z[i] - ROAD_Z[i + VSID]);
+            ROAD_FULL_MAX_STEP = std::max(ROAD_FULL_MAX_STEP, d);
+            if (d > 1) ROAD_FULL_EDGE_VIOLATIONS++;
+        }
+        if (ROAD[i] != 1 || ROAD_BASE_WATER[i]) continue;
         const int nb[4] = { x > 0 ? i - 1 : -1, x < VSID - 1 ? i + 1 : -1,
                             y > 0 ? i - VSID : -1, y < VSID - 1 ? i + VSID : -1 };
         for (int k = 0; k < 4; k++) {
@@ -819,6 +1024,7 @@ static void grid_finalize() {
             ROAD_RECESS_MIN = std::min(ROAD_RECESS_MIN, recess);
             ROAD_RECESS_MAX = std::max(ROAD_RECESS_MAX, recess);
             if (recess < ROAD_CENTER_DROP) ROAD_SHOULDER_ERRORS++;
+            if (recess > ROAD_CENTER_DROP) ROAD_SHOULDER_ABOVE1++;
         }
     }
     if (!ROAD_SHOULDER_PAIRS) ROAD_RECESS_MIN = ROAD_RECESS_MAX = 0;
@@ -886,10 +1092,10 @@ static void roads_generate() {
     free(land);
 
     grid_build_lines();
-    grid_solve_profiles();
-    grid_quantize_profiles();
+    grid_compute_geometry();
+    grid_build_plateaus();
+    grid_solve_full_road_profiles();
     grid_color_and_stamp();
-    grid_terrace_terrain();
     grid_finalize();
 
     free(GRID_Z); GRID_Z = NULL; free(GRID_DESIRED); GRID_DESIRED = NULL;
@@ -903,7 +1109,11 @@ static void roads_generate() {
     free(ROAD_PROFILE_Z); ROAD_PROFILE_Z = NULL;
     free(ROAD_BASE_H); ROAD_BASE_H = NULL; free(ROAD_BASE_TOP); ROAD_BASE_TOP = NULL;
     free(ROAD_BASE_WATER); ROAD_BASE_WATER = NULL; free(ROAD_BASE_BIOME); ROAD_BASE_BIOME = NULL;
-    free(ROAD_TERRACE); ROAD_TERRACE = NULL;
+    free(GRID_ROAD_INDEX); GRID_ROAD_INDEX = NULL;
+    free(GRID_ROAD_IZ); GRID_ROAD_IZ = NULL;
+    GRID_ROAD_NODES.clear();
+    // GRID_PLATEAU_ID and the target/size vectors intentionally remain for the
+    // plateau debug PNG and report written later by main().
     GRID_LINES.clear();
     printf("grid roads: %d source edges, %d intersections, %d columns, max rise/8=%d, violations=%d, flooded violations=%d\n",
            ROAD_SOURCE_EDGES, ROAD_INTERSECTIONS, ROAD_TOTAL, ROAD_MAX_DELTA8,
@@ -917,23 +1127,50 @@ static void roads_write_debug(const char *path) {
         { 0, 0, 0 }, { 235, 190, 55 }, { 55, 205, 235 },
         { 235, 75, 55 }, { 235, 145, 55 }, { 40, 110, 95 }
     };
-    for (int y = 0; y < P; y++) {
-        for (int x = 0; x < P; x++) {
-            const int center = (y * S) * VSID + x * S;
-            unsigned bg = TOP[center];
-            int best = 0;
-            for (int yy = 0; yy < S; yy++)
-                for (int xx = 0; xx < S; xx++) {
-                    const int kind = ROAD[(y * S + yy) * VSID + x * S + xx];
-                    if (kind > best) best = kind;
-                }
-            const int o = (y * P + x) * 3;
-            if (best) {
-                rgb[o] = colors[best][0]; rgb[o + 1] = colors[best][1]; rgb[o + 2] = colors[best][2];
+    for (int y = 0; y < P; y++) for (int x = 0; x < P; x++) {
+        const int center = (y * S) * VSID + x * S;
+        unsigned bg = TOP[center];
+        int best = 0;
+        for (int yy = 0; yy < S; yy++) for (int xx = 0; xx < S; xx++) {
+            const int kind = ROAD[(y * S + yy) * VSID + x * S + xx];
+            if (kind > best) best = kind;
+        }
+        const int o = (y * P + x) * 3;
+        if (best) {
+            rgb[o] = colors[best][0]; rgb[o + 1] = colors[best][1]; rgb[o + 2] = colors[best][2];
+        } else {
+            rgb[o] = (unsigned char)(((bg >> 16) & 255) * 0.55);
+            rgb[o + 1] = (unsigned char)(((bg >> 8) & 255) * 0.55);
+            rgb[o + 2] = (unsigned char)((bg & 255) * 0.55);
+        }
+    }
+    write_png(path, P, P, rgb.data());
+}
+
+// Debug view of the actual flood-fill plateaus, not the source drawing.
+static void roads_write_plateau_debug(const char *path) {
+    const int P = 512, S = VSID / P;
+    std::vector<unsigned char> rgb(P * P * 3);
+    static const unsigned char palette[20][3] = {
+        {255,106,0},{63,73,127},{0,255,255},{250,7,255},{255,127,182},
+        {127,51,0},{87,0,127},{255,233,127},{5,9,255},{240,240,240},
+        {200,180,255},{180,255,200},{255,180,180},{180,220,255},{255,220,180},
+        {220,180,255},{180,255,255},{255,255,180},{200,200,200},{255,255,255}
+    };
+    for (int y = 0; y < P; y++) for (int x = 0; x < P; x++) {
+        const int i = (y * S) * VSID + x * S;
+        const int o = (y * P + x) * 3;
+        if (ROAD[i]) {
+            rgb[o] = 255; rgb[o + 1] = 0; rgb[o + 2] = 0;
+        } else if (WATER[i]) {
+            rgb[o] = 0; rgb[o + 1] = 127; rgb[o + 2] = 70;
+        } else {
+            const int id = GRID_PLATEAU_ID ? GRID_PLATEAU_ID[i] : -1;
+            if (id >= 0 && id < (int)GRID_PLATEAU_TARGET.size() && GRID_PLATEAU_TARGET[id] >= 0) {
+                const unsigned char *c = palette[id % 20];
+                rgb[o] = c[0]; rgb[o + 1] = c[1]; rgb[o + 2] = c[2];
             } else {
-                rgb[o] = (unsigned char)(((bg >> 16) & 255) * 0.55);
-                rgb[o + 1] = (unsigned char)(((bg >> 8) & 255) * 0.55);
-                rgb[o + 2] = (unsigned char)((bg & 255) * 0.55);
+                rgb[o] = 255; rgb[o + 1] = 255; rgb[o + 2] = 255;
             }
         }
     }
@@ -946,21 +1183,31 @@ static void roads_report(FILE *f) {
     fprintf(f, "grid intersections=%d; shared-height conflicts=%d; routing errors=%d; max deviation=%d blocks; bends=%d; shared non-node cells=%d; height pads=0; fixed-height bridges=0\n",
             ROAD_INTERSECTIONS, ROAD_NODE_CONSTRAINT_ERRORS, ROAD_ROUTING_ERRORS,
             ROAD_MAX_DEVIATION, ROAD_BENDS, ROAD_SHARED_CELLS);
-    fprintf(f, "road columns: ground/terraced=%d viaduct=0 tunnel=%d embankment=%d flooded-water=%d total=%d; former embankments terraced=%d\n",
-            ROAD_COUNTS[1], ROAD_COUNTS[3], ROAD_COUNTS[4], ROAD_COUNTS[5], ROAD_TOTAL,
-            ROAD_TERRACE_ROAD_COLUMNS);
+    fprintf(f, "road columns: open-cut ground=%d viaduct=0 tunnel=%d embankment=%d flooded-water=%d total=%d\n",
+            ROAD_COUNTS[1], ROAD_COUNTS[3], ROAD_COUNTS[4], ROAD_COUNTS[5], ROAD_TOTAL);
     fprintf(f, "road width: %.1f blocks; shoulder recess target=%d; max road altitude=%d\n",
             2.0 * ROAD_RADIUS, ROAD_CENTER_DROP, ROAD_MAX_ALT);
-    fprintf(f, "road terraces: radius=%.0f columns=%d changed=%d protected-relief columns=%d; terrain delta z=%d..%d\n",
-            ROAD_TERRACE_RADIUS, ROAD_TERRACE_COLUMNS, ROAD_TERRACE_CHANGED,
-            ROAD_TERRACE_PROTECTED, ROAD_TERRACE_DELTA_MIN, ROAD_TERRACE_DELTA_MAX);
-    fprintf(f, "road shoulders: pairs=%d, recess z=%d..%d blocks, errors below %d=%d (tunnels/water excluded)\n",
+    fprintf(f, "road-delimited plateaus: components=%d interior=%d columns=%d changed=%d protected-relief columns=%d; terrain delta z=%d..%d; internal max step=%d\n",
+            GRID_PLATEAU_COUNT, ROAD_PLATEAU_INTERIOR_COUNT, ROAD_TERRACE_COLUMNS,
+            ROAD_TERRACE_CHANGED, ROAD_TERRACE_PROTECTED, ROAD_TERRACE_DELTA_MIN,
+            ROAD_TERRACE_DELTA_MAX, ROAD_PLATEAU_INTERNAL_STEP);
+    for (int id = 0; id < (int)GRID_PLATEAU_TARGET.size(); id++) {
+        const int z = GRID_PLATEAU_TARGET[id];
+        if (z >= 0)
+            fprintf(f, "plateau zone %02d: columns=%d, fixed z=%d, altitude=%d\n",
+                    id, GRID_PLATEAU_SIZE[id], z, 255 - z);
+        else
+            fprintf(f, "plateau zone %02d: exterior columns=%d, natural terrain retained\n",
+                    id, GRID_PLATEAU_SIZE[id]);
+    }
+    fprintf(f, "road shoulders: pairs=%d, recess z=%d..%d blocks, below-target errors=%d, intentional cliff pairs above target=%d (tunnels/water excluded)\n",
             ROAD_SHOULDER_PAIRS, ROAD_RECESS_MIN, ROAD_RECESS_MAX,
-            ROAD_CENTER_DROP, ROAD_SHOULDER_ERRORS);
+            ROAD_SHOULDER_ERRORS, ROAD_SHOULDER_ABOVE1);
+    fprintf(f, "full carriageway: continuous max step=%.9f; integer adjacent max=%d, violations=%d; lower-bound violations continuous/integer=%d/%d\n",
+            ROAD_FULL_CONTINUOUS_MAX, ROAD_FULL_MAX_STEP, ROAD_FULL_EDGE_VIOLATIONS,
+            ROAD_LOWER_CONTINUOUS_VIOLATIONS, ROAD_LOWER_VIOLATIONS);
     fprintf(f, "roadside color: dusty #4F4C43, distances %.0f..%.0f; full/blend columns=%d/%d\n",
             ROAD_COLOR_START, ROAD_COLOR_END, ROAD_COLOR_FULL, ROAD_COLOR_BLEND);
-    fprintf(f, "profile solver: multi-source Lipschitz envelopes (Dijkstra+BFS), continuous max step=%.9f; integer fallback=%d\n",
-            ROAD_CONTINUOUS_MAX_STEP, ROAD_INTEGER_FALLBACK);
     fprintf(f, "road max rise per 8 blocks=%d (limit 1), pair violations=%d, reported grade=%.6f\n",
             ROAD_MAX_DELTA8, ROAD_GRADE_VIOLATIONS, ROAD_MAX_GRADE);
     fprintf(f, "flooded approaches: land ramp columns=%d, submerged water columns=%d, max rise/8=%d, violations=%d, grade=%.6f\n",
@@ -975,7 +1222,7 @@ static void roads_report(FILE *f) {
         fprintf(f, "road profile %-10s: centers=%d, mean |z-desired|=%.2f, max=%.2f blocks\n",
                 CHERNOBYL_ZONE_NAMES[z], count,
                 count ? ROAD_PROFILE_DELTA_SUM[z] / count : 0.0, ROAD_PROFILE_DELTA_MAX[z]);
-        fprintf(f, "building plots %-10s: columns=%d, z=%d..%d, max adjacent step=%d (roads excluded; road terraces included)\n",
+        fprintf(f, "building plots %-10s: columns=%d, z=%d..%d, max adjacent step=%d (roads excluded; plateau cliffs included)\n",
                 CHERNOBYL_ZONE_NAMES[z], ROAD_PLOT_COUNT[z], ROAD_PLOT_MIN[z], ROAD_PLOT_MAX[z], ROAD_PLOT_STEP[z]);
     }
     fprintf(f, "road connectivity: largest component=%d/%d columns (%.2f%%), components=%d\n",

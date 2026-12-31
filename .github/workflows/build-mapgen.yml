@@ -41,7 +41,7 @@ jobs:
         shell: bash
         run: |
           mkdir -p previews
-          cp ci_out/preview512.png ci_out/biomes512.png ci_out/heights512.png ci_out/water512.png ci_out/roads512.png ci_out/layout512.png ci_out/report.txt previews/
+          cp ci_out/preview512.png ci_out/biomes512.png ci_out/heights512.png ci_out/water512.png ci_out/roads512.png ci_out/layout512.png ci_out/plateaus512.png ci_out/report.txt previews/
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add previews

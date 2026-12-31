@@ -600,6 +600,8 @@ int main(int argc, char **argv) {
     roads_write_debug(path);
     snprintf(path, sizeof(path), "%s\\layout512.png", outdir);
     write_png(path, P, P, layout.data());
+    snprintf(path, sizeof(path), "%s\\plateaus512.png", outdir);
+    roads_write_plateau_debug(path);
 
     // Height table: one "x,y,z" line per column (z = top solid voxel).
     snprintf(path, sizeof(path), "%s\\heightmap.csv", outdir);
@@ -636,12 +638,13 @@ int main(int argc, char **argv) {
     snprintf(path, sizeof(path), "%s\\report.txt", outdir);
     f = fopen(path, "wb");
     if (f) {
-        fprintf(f, "mapgen report - six Chernobyl land uses + orthogonalized drawn road graph\nseed: %u\n", sd);
+        fprintf(f, "mapgen report - road-delimited fixed plateaus + orthogonalized drawn road graph\nseed: %u\n", sd);
+        fprintf(f, "plateau heights are derived from each enclosed component and override the provisional Chernobyl target heights; six land-use color domains are preserved\n");
         fprintf(f, "height z: min=%d max=%d; land z: min=%d max=%d; maximum land altitude=%d\n",
                 hmin, hmax, landMin, landMax, 255 - landMin);
         fprintf(f, "marsh water: drawn=%d columns (%.2f%%), remaining after roads=%d; type=marsh only, sea/river/delta=0\n",
                 drawnWater, 100.0 * drawnWater / (VSID * VSID), waterCount);
-        fprintf(f, "mountain: %d columns (%.2f%%); plateau: %d columns (%.2f%%), z=%d..%d (target 50..50 outside road terraces)\n",
+        fprintf(f, "mountain: %d columns (%.2f%%); drawn plateau mask: %d columns (%.2f%%), z=%d..%d (new road-delimited plateaus may override target 50)\n",
                 mountainCount, 100.0 * mountainCount / (VSID * VSID),
                 plateauCount, 100.0 * plateauCount / (VSID * VSID), plateauMin, plateauMax);
         fprintf(f, "scattered snow columns at altitude >=200: %d\n", SNOW_COLUMNS);
